@@ -49,7 +49,13 @@
   <header class="topbar">
     <div class="row" id="scenes" role="group" aria-label="拍攝場景"></div>
     <div class="row" id="presets" role="group" aria-label="拍攝角度"></div>
+    <div class="row" id="filters" role="group" aria-label="顏色濾鏡" hidden></div>
   </header>
+
+  <button type="button" id="btnFilter" aria-expanded="false" aria-controls="filters">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.5" r="5"/><circle cx="8" cy="15" r="5"/><circle cx="16" cy="15" r="5"/></svg>
+    <span id="filterName">濾鏡</span>
+  </button>
 
   <p id="hint" role="status" hidden></p>
 
@@ -98,7 +104,7 @@
     <ol class="steps">
       <li><b>選場景</b>人像、美食、風景等 12 種題材，各有建議的拍攝角度。拍人像時還會看對方的取景與姿勢給建議。</li>
       <li><b>跟著指示調整</b>右側角度尺的標記進入目標區，中間水平線變綠，就可以按快門。</li>
-      <li><b>隨時查技巧</b>構圖、光線、曝光、後製的要點都收在技巧庫。</li>
+      <li><b>套用濾鏡、查技巧</b>左側的濾鏡按鈕可即時預覽色調；構圖、光線、曝光、後製的要點都收在技巧庫。</li>
     </ol>
     <button type="button" id="start" class="primary">開啟相機開始拍</button>
     <button type="button" id="browseTips" class="secondary">先看技巧庫</button>

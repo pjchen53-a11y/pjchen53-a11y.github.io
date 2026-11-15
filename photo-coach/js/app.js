@@ -5,6 +5,7 @@ import {
   ROLL_TOL, DEG,
 } from './angle.js';
 import { loadDetector } from './detect.js';
+import { FILTERS, findFilter, cssFilter, applyFilter } from './filters.js';
 import { analysePose, analyseFace, advise, Stabiliser, HEIGHT_HINT, T as PORTRAIT } from './portrait.js';
 
 // ── 介面設計參數 ─────────────────────────────
@@ -45,6 +46,7 @@ const ui = {
   tips: $('tipsPanel'), tipCats: $('tipCats'), tipList: $('tipList'), tipSearch: $('tipSearch'),
   review: $('review'), reviewImg: $('reviewImg'), reviewMeta: $('reviewMeta'),
   btnShare: $('btnShare'), btnSave: $('btnSave'),
+  filters: $('filters'), btnFilter: $('btnFilter'), filterName: $('filterName'),
   model: $('coachModel'), modelTag: $('modelTag'), modelText: $('modelText'), skeleton: $('skeleton'),
 };
 
@@ -72,6 +74,7 @@ const state = {
   noticeUntil: 0,
   sensorNotice: false,
   started: false,
+  filter: FILTERS[0],
 };
 
 // ── 場景、角度、格線 ─────────────────────────
@@ -149,6 +152,28 @@ function nextGrid() {
   const i = GRIDS.findIndex((g) => g.id === state.grid);
   state.grid = GRIDS[(i + 1) % GRIDS.length].id;
   drawGrid();
+}
+
+// ── 顏色濾鏡：預覽用 CSS filter，存檔時用同一組公式算像素 ──
+function renderFilters() {
+  ui.filters.replaceChildren(...FILTERS.map((f) => chip(f.name, f === state.filter, () => setFilter(f))));
+}
+
+function setFilter(filter) {
+  state.filter = filter;
+  ui.video.style.filter = cssFilter(filter.ops);
+  const active = filter.ops.length > 0;
+  ui.filterName.textContent = active ? filter.name : '濾鏡';
+  ui.btnFilter.classList.toggle('on', active);
+  writePref('filter', filter.id);
+  renderFilters();
+}
+
+function toggleFilters() {
+  const open = ui.filters.hidden;
+  ui.filters.hidden = !open;
+  ui.btnFilter.setAttribute('aria-expanded', String(open));
+  ui.stage.classList.toggle('filters-open', open);
 }
 
 // ── 第二行提示：姿勢 → 原因 → 場景技巧 輪播 ──
@@ -679,10 +704,17 @@ async function shoot() {
     const canvas = document.createElement('canvas');
     canvas.width = ui.video.videoWidth;
     canvas.height = ui.video.videoHeight;
-    canvas.getContext('2d').drawImage(ui.video, 0, 0);
+    const ctx = canvas.getContext('2d');
+    ctx.drawImage(ui.video, 0, 0);
     ui.flash.classList.remove('go');
     void ui.flash.offsetWidth;
     ui.flash.classList.add('go');
+
+    if (state.filter.ops.length) {
+      const image = ctx.getImageData(0, 0, canvas.width, canvas.height);
+      applyFilter(image.data, state.filter.ops);
+      ctx.putImageData(image, 0, 0);
+    }
 
     const blob = await new Promise((r) => canvas.toBlob(r, 'image/jpeg', 0.95));
     if (blob) openReview(blob, canvas.width, canvas.height);
@@ -706,7 +738,8 @@ function openReview(blob, w, h) {
   const angle = state.elev == null ? '' : `・${describeAngle(state.elev)}`;
   // iPhone 的「下載」會存到「檔案」而不是相簿，提醒可以長按照片直接存
   const iosTip = isIOS && !native ? '・長按照片可「儲存到照片」' : '';
-  ui.reviewMeta.textContent = `${state.scene.name}／${state.preset.name}${angle}・${w} × ${h}${iosTip}`;
+  const tone = state.filter.ops.length ? `・${state.filter.name}濾鏡` : '';
+  ui.reviewMeta.textContent = `${state.scene.name}／${state.preset.name}${angle}${tone}・${w} × ${h}${iosTip}`;
   ui.btnShare.hidden = !(navigator.canShare && navigator.canShare({ files: [file] }));
   ui.btnSave.disabled = false;
   ui.btnSave.textContent = native ? '存到相簿' : '下載照片';
@@ -882,6 +915,7 @@ function bind() {
   ui.tipSearch.addEventListener('input', renderTips);
 
   ui.sub.addEventListener('click', nextSub);
+  ui.btnFilter.addEventListener('click', toggleFilters);
   $('btnGrid').addEventListener('click', nextGrid);
   $('btnTimer').addEventListener('click', () => {
     state.timer = TIMERS[(TIMERS.indexOf(state.timer) + 1) % TIMERS.length];
@@ -929,6 +963,7 @@ function bind() {
 }
 
 renderScenes();
+setFilter(findFilter(readPref('filter')));
 renderPresets();
 drawGrid();
 updateBand();
