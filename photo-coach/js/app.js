@@ -1,0 +1,944 @@
+import { SCENES, GRIDS } from './scenes.js';
+import { TIP_GROUPS, REFERENCES } from './tips.js';
+import {
+  upVector, smooth, elevation, rollDeviation, flatTilt, coach, message, formatAngle,
+  ROLL_TOL, DEG,
+} from './angle.js';
+import { loadDetector } from './detect.js';
+import { analysePose, analyseFace, advise, Stabiliser, HEIGHT_HINT, T as PORTRAIT } from './portrait.js';
+
+// ── 介面設計參數 ─────────────────────────────
+const SMOOTHING = 0.22;        // 感測器平滑係數
+const FLAT_OK = 3;             // 圓形水平儀視為「已放平」的角度（度）
+const BUBBLE_FULL = 15;        // 圓形水平儀滿刻度（度）
+const SHAKE_LIMIT = 9;         // 轉動速率超過此值視為晃動（度／秒）
+const SPEAK_GAP = 4000;        // 兩次語音提示的最短間隔（毫秒）
+const SUB_ROTATE = 7000;       // 第二行提示輪播間隔（毫秒）
+const TIMERS = [0, 3, 10];
+const DETECT_GAP = 200;        // 兩次人物偵測的最短間隔（毫秒）
+const DETECT_DUTY = 3;         // 偵測間隔至少是單次耗時的幾倍，避免畫面卡頓
+const NO_PERSON_AFTER = 1500;  // 連續這麼久沒偵測到人才顯示「沒有偵測到人」（毫秒）
+
+// 包成 Android App 時由原生端注入；在一般瀏覽器中為 null
+const native = window.PhotoCoachNative || null;
+
+const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent)
+  || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+
+const $ = (id) => document.getElementById(id);
+const make = (tag, cls, text) => {
+  const n = document.createElement(tag);
+  if (cls) n.className = cls;
+  if (text != null) n.textContent = text;
+  return n;
+};
+
+const ui = {
+  stage: $('stage'), video: $('video'), frame: $('frame'), grid: $('grid'),
+  level: $('level'), levelLine: $('levelLine'), bubble: $('bubble'), bubbleDot: $('bubbleDot'),
+  gauge: $('gauge'), band: $('gaugeBand'), marker: $('gaugeMarker'), read: $('gaugeRead'),
+  scenes: $('scenes'), presets: $('presets'), hint: $('hint'),
+  coach: $('coach'), main: $('coachMain'), sub: $('coachSub'), subTag: $('subTag'), subText: $('subText'),
+  shutter: $('shutter'), gridName: $('gridName'), timerName: $('timerName'), voiceName: $('voiceName'),
+  btnVoice: $('btnVoice'), countdown: $('countdown'), flash: $('flash'),
+  welcome: $('welcome'), note: $('welcomeNote'),
+  tips: $('tipsPanel'), tipCats: $('tipCats'), tipList: $('tipList'), tipSearch: $('tipSearch'),
+  review: $('review'), reviewImg: $('reviewImg'), reviewMeta: $('reviewMeta'),
+  btnShare: $('btnShare'), btnSave: $('btnSave'),
+  model: $('coachModel'), modelTag: $('modelTag'), modelText: $('modelText'), skeleton: $('skeleton'),
+};
+
+const state = {
+  scene: SCENES[0],
+  preset: SCENES[0].presets[0],
+  grid: SCENES[0].grid,
+  facing: 'environment',
+  autoFront: false,
+  stream: null,
+  up: null,
+  lastSensor: 0,
+  shake: 0,
+  elev: null,
+  voice: false,
+  timer: 0,
+  busy: false,
+  wasOk: null,
+  offSince: 0,
+  lastSpoken: 0,
+  lastText: 0,
+  subIndex: 0,
+  tipCat: 'scene',
+  photo: null,
+  noticeUntil: 0,
+  sensorNotice: false,
+  started: false,
+};
+
+// ── 場景、角度、格線 ─────────────────────────
+function chip(label, pressed, onClick) {
+  const b = make('button', 'chip', label);
+  b.type = 'button';
+  b.setAttribute('aria-pressed', String(pressed));
+  b.addEventListener('click', onClick);
+  return b;
+}
+
+function renderScenes() {
+  ui.scenes.replaceChildren(...SCENES.map((s) => chip(s.name, s === state.scene, () => selectScene(s))));
+}
+
+function renderPresets() {
+  const chips = state.scene.presets.map((p) => chip(p.name, p === state.preset, () => selectPreset(p)));
+  if (state.scene.person) {
+    const toggle = chip(det.on ? '人物偵測 開' : '人物偵測 關', det.on, toggleDetection);
+    toggle.classList.add('toggle');
+    chips.push(toggle);
+  }
+  ui.presets.replaceChildren(...chips);
+}
+
+function selectScene(scene) {
+  state.scene = scene;
+  state.grid = scene.grid;
+  renderScenes();
+  selectPreset(scene.presets[0]);
+  drawGrid();
+  syncDetection();
+
+  // 自拍場景自動切到前鏡頭，離開時切回來
+  if (!state.stream) return;
+  if (scene.facing === 'user' && state.facing !== 'user') {
+    state.autoFront = true;
+    setFacing('user');
+  } else if (scene.facing !== 'user' && state.autoFront) {
+    state.autoFront = false;
+    setFacing('environment');
+  }
+}
+
+function selectPreset(preset) {
+  state.preset = preset;
+  state.subIndex = 0;
+  state.wasOk = null;
+  renderPresets();
+  updateBand();
+  showSub();
+  if (!sensorLive()) showStaticCoach();
+}
+
+const GRID_LINES = {
+  thirds: [[33.333, 0, 33.333, 100], [66.667, 0, 66.667, 100], [0, 33.333, 100, 33.333], [0, 66.667, 100, 66.667]],
+  phi: [[38.197, 0, 38.197, 100], [61.803, 0, 61.803, 100], [0, 38.197, 100, 38.197], [0, 61.803, 100, 61.803]],
+  diagonal: [[0, 0, 100, 100], [100, 0, 0, 100]],
+  cross: [[50, 0, 50, 100], [0, 50, 100, 50]],
+  off: [],
+};
+
+function drawGrid() {
+  const ns = 'http://www.w3.org/2000/svg';
+  ui.grid.replaceChildren(...GRID_LINES[state.grid].map(([x1, y1, x2, y2]) => {
+    const l = document.createElementNS(ns, 'line');
+    l.setAttribute('x1', x1); l.setAttribute('y1', y1);
+    l.setAttribute('x2', x2); l.setAttribute('y2', y2);
+    return l;
+  }));
+  ui.gridName.textContent = GRIDS.find((g) => g.id === state.grid).name;
+}
+
+function nextGrid() {
+  const i = GRIDS.findIndex((g) => g.id === state.grid);
+  state.grid = GRIDS[(i + 1) % GRIDS.length].id;
+  drawGrid();
+}
+
+// ── 第二行提示：姿勢 → 原因 → 場景技巧 輪播 ──
+function subItems() {
+  return [
+    ['姿勢', state.preset.pose],
+    ['原因', state.preset.why],
+    ...state.scene.tips.map((t) => ['技巧', t]),
+  ];
+}
+
+function showSub() {
+  const items = subItems();
+  const [tag, text] = items[state.subIndex % items.length];
+  ui.subTag.textContent = tag;
+  ui.subText.textContent = text;
+}
+
+function nextSub() {
+  state.subIndex += 1;
+  showSub();
+}
+
+// ── 角度的文字描述 ───────────────────────────
+function describeAngle(elev) {
+  const n = Math.round(elev);
+  if (n === 0) return '鏡頭水平';
+  return n > 0 ? `鏡頭往上 ${n}°` : `鏡頭往下 ${-n}°`;
+}
+
+function describeRange({ min, max }) {
+  if (max <= 0) return `鏡頭往下 ${-max}°～${-min}°`;
+  if (min >= 0) return `鏡頭往上 ${min}°～${max}°`;
+  return `往下 ${-min}° 到往上 ${max}°`;
+}
+
+// ── 角度尺 ───────────────────────────────────
+const pct = (deg) => ((90 - Math.max(-90, Math.min(90, deg))) / 180) * 100;
+
+function updateBand() {
+  const top = pct(state.preset.max);
+  const height = Math.max(2.5, pct(state.preset.min) - top);
+  ui.band.style.top = `${Math.min(top, 100 - height)}%`;
+  ui.band.style.height = `${height}%`;
+}
+
+function showStaticCoach() {
+  ui.coach.classList.remove('ok');
+  ui.shutter.classList.remove('ready');
+  ui.main.textContent = `${state.scene.name}・${state.preset.name}`;
+}
+
+// ── 感測器 ───────────────────────────────────
+const sensorLive = () => state.up !== null && performance.now() - state.lastSensor < 2000;
+
+/** iOS 需在點擊事件內要求權限；其他平台沒有這個步驟，直接視為允許 */
+async function askPermission(Evt) {
+  if (!Evt) return false;
+  if (typeof Evt.requestPermission !== 'function') return true;
+  try {
+    return (await Evt.requestPermission()) === 'granted';
+  } catch {
+    return false;
+  }
+}
+
+function onOrientation(e) {
+  if (e.beta == null || e.gamma == null) return;
+  const u = upVector(e.beta, e.gamma);
+  state.up = state.up ? smooth(state.up, u, SMOOTHING) : u;
+  state.lastSensor = performance.now();
+  if (state.sensorNotice) {
+    state.sensorNotice = false;
+    state.noticeUntil = 0;
+    showHint('');
+  }
+}
+
+function onMotion(e) {
+  const r = e.rotationRate;
+  if (!r || r.alpha == null) return;
+  const speed = Math.hypot(r.alpha, r.beta, r.gamma);
+  state.shake += (speed - state.shake) * 0.15;
+}
+
+function screenAngle() {
+  const a = (screen.orientation && screen.orientation.angle) ?? window.orientation ?? 0;
+  return a * DEG;
+}
+
+// ── 每一幀更新畫面 ───────────────────────────
+function tick(now) {
+  requestAnimationFrame(tick);
+  if (!state.stream) return;
+
+  if (!sensorLive()) {
+    ui.gauge.hidden = true;
+    ui.level.hidden = true;
+    ui.bubble.hidden = true;
+    state.elev = null;
+    return;
+  }
+
+  const elev = elevation(state.up, state.facing);
+  const roll = rollDeviation(state.up);
+  const c = coach(elev, roll, state.preset);
+  state.elev = elev;
+
+  ui.gauge.hidden = false;
+  ui.marker.style.top = `${pct(elev)}%`;
+  ui.gauge.classList.toggle('ok', c.pitch === 0);
+
+  if (c.steep) {
+    // 俯拍／仰拍：圓形水平儀，氣泡往偏高的一側移動
+    ui.level.hidden = true;
+    ui.bubble.hidden = false;
+    const t = screenAngle();
+    const sx = state.up.x * Math.cos(t) - state.up.y * Math.sin(t);
+    const sy = state.up.x * Math.sin(t) + state.up.y * Math.cos(t);
+    const k = 51 / Math.sin(BUBBLE_FULL * DEG);
+    const len = Math.hypot(sx, sy) * k;
+    const f = len > 51 ? 51 / len : 1;
+    ui.bubbleDot.style.transform = `translate(${sx * k * f}px, ${-sy * k * f}px)`;
+    ui.bubble.classList.toggle('ok', flatTilt(state.up) <= FLAT_OK);
+  } else {
+    ui.bubble.hidden = true;
+    ui.level.hidden = false;
+    ui.levelLine.style.transform = `rotate(${roll.toFixed(2)}deg)`;
+    ui.level.classList.toggle('ok', Math.abs(roll) <= ROLL_TOL);
+  }
+
+  if (now - state.lastText > 120) {
+    state.lastText = now;
+    ui.read.textContent = formatAngle(elev);
+    ui.main.textContent = message(c);
+    ui.coach.classList.toggle('ok', c.ok);
+    ui.shutter.classList.toggle('ready', c.ok);
+  }
+
+  announce(c, now);
+}
+
+function announce(c, now) {
+  if (c.ok) {
+    if (state.wasOk !== true) {
+      speak('角度到位');
+      if (native) native.haptic();
+      else if (navigator.vibrate) navigator.vibrate(30);
+    }
+  } else {
+    if (state.wasOk !== false) state.offSince = now;
+    if (now - state.offSince > 1200 && now - state.lastSpoken > SPEAK_GAP) speak(message(c));
+  }
+  state.wasOk = c.ok;
+}
+
+const canSpeak = Boolean(native) || 'speechSynthesis' in window;
+
+function speak(text) {
+  if (!state.voice || !canSpeak) return;
+  const words = text.replace(/°/g, '度');
+  if (native) {
+    native.speak(words);
+  } else {
+    speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(words);
+    u.lang = 'zh-TW';
+    speechSynthesis.speak(u);
+  }
+  state.lastSpoken = performance.now();
+}
+
+function stopSpeaking() {
+  if (native) native.stopSpeaking();
+  else if ('speechSynthesis' in window) speechSynthesis.cancel();
+}
+
+// ── 人物偵測：依被拍者的取景與姿勢給建議 ─────
+const det = {
+  on: readPref('detect') !== 'off',
+  engine: null,
+  running: false,
+  failed: false,
+  cycle: 0,
+  pose: null,          // 最近一次的人體偵測結果
+  face: { eyesClosed: false, lookingAway: false },
+  closedRuns: 0,
+  lastPerson: 0,
+  framing: null,
+  advice: [],          // 目前顯示中的建議
+  index: 0,
+  spoken: '',
+  shown: '',
+  stable: new Stabiliser(),
+};
+
+function readPref(key) {
+  try { return localStorage.getItem(key); } catch { return null; }
+}
+
+function writePref(key, value) {
+  try { localStorage.setItem(key, value); } catch { /* 無法儲存偏好設定時照常運作 */ }
+}
+
+const wantDetection = () => state.started && Boolean(state.stream) && Boolean(state.scene.person)
+  && det.on && !det.failed && document.visibilityState === 'visible';
+
+function toggleDetection() {
+  det.on = !det.on;
+  det.failed = false;
+  writePref('detect', det.on ? 'on' : 'off');
+  renderPresets();
+  syncDetection();
+}
+
+/** 場景、開關、相機狀態改變時呼叫：需要就啟動偵測迴圈，不需要就清掉畫面 */
+function syncDetection() {
+  if (wantDetection()) {
+    if (!det.running) {
+      det.running = true;
+      runDetection();
+    }
+  } else {
+    clearDetection();
+  }
+  renderModel();
+}
+
+function clearDetection() {
+  det.pose = null;
+  det.framing = null;
+  det.advice = [];
+  det.closedRuns = 0;
+  det.face = { eyesClosed: false, lookingAway: false };
+  det.stable.reset();
+  drawSkeleton(null);
+}
+
+async function runDetection() {
+  try {
+    if (!det.engine) {
+      // 網址加上 ?delegate=CPU 或 ?delegate=GPU 可強制指定推論方式（除錯用）
+      const forced = new URLSearchParams(location.search).get('delegate');
+      det.engine = await loadDetector(forced === 'CPU' || forced === 'GPU' ? forced : undefined);
+    }
+  } catch (err) {
+    console.warn('人物偵測載入失敗', err);
+    det.running = false;
+    det.failed = true;
+    notify('人物偵測無法啟動，其他功能不受影響。', 6000);
+    renderModel();
+    return;
+  }
+
+  let errors = 0;
+  const step = () => {
+    if (!wantDetection()) {
+      det.running = false;
+      clearDetection();
+      renderModel();
+      return;
+    }
+    const t0 = performance.now();
+    try {
+      detectOnce(t0);
+      errors = 0;
+    } catch (err) {
+      console.warn('人物偵測發生錯誤', err);
+      errors += 1;
+      if (errors >= 5) {
+        det.running = false;
+        det.failed = true;
+        clearDetection();
+        notify('人物偵測發生錯誤，已停用；其他功能不受影響。', 6000);
+        renderModel();
+        return;
+      }
+    }
+    setTimeout(step, Math.max(DETECT_GAP, (performance.now() - t0) * DETECT_DUTY));
+  };
+  step();
+}
+
+function detectOnce(now) {
+  const v = ui.video;
+  if (v.readyState < 2 || !v.videoWidth) return;
+  det.cycle += 1;
+
+  // 人體與臉部輪流偵測，每一輪只跑一個模型
+  if (det.cycle % 2 === 0 && det.pose) {
+    const face = analyseFace(det.engine.face(v));
+    det.closedRuns = face.eyesClosed ? det.closedRuns + 1 : 0;
+    // 連續兩次都閉眼才算，單純眨眼不提醒
+    det.face = { eyesClosed: det.closedRuns >= 2, lookingAway: face.lookingAway };
+  } else {
+    det.pose = det.engine.pose(v);
+    if (det.pose) det.lastPerson = now;
+    drawSkeleton(det.pose);
+  }
+
+  if (!det.pose) {
+    det.stable.update([]);
+    det.advice = [];
+    det.framing = null;
+    det.face = { eyesClosed: false, lookingAway: false };
+    det.closedRuns = 0;
+  } else {
+    const live = sensorLive();
+    const f = analysePose(det.pose.landmarks, det.pose.world, v.videoWidth / v.videoHeight);
+    const list = advise(f, {
+      elev: live ? state.elev : null,
+      roll: live ? rollDeviation(state.up) : null,
+      presetId: state.preset.id,
+      mirrored: state.facing === 'user',
+      face: det.face,
+    }).filter((a) => !a.ok);
+    const active = det.stable.update([...list.map((a) => a.id), `framing:${f.framing}`]);
+    det.advice = list.filter((a) => active.has(a.id));
+    if (active.has(`framing:${f.framing}`)) det.framing = f.framing;
+  }
+  renderModel();
+}
+
+/** 更新教練卡片上的「模特兒」那一行 */
+function renderModel() {
+  const show = state.started && Boolean(state.scene.person) && det.on && !det.failed;
+  ui.model.hidden = !show;
+  ui.coach.classList.toggle('with-model', show);
+  if (!show) {
+    det.shown = '';
+    return;
+  }
+
+  let text = '偵測中…';
+  let tone = '';
+  if (!det.engine) {
+    text = '人物偵測載入中…';
+  } else if (det.advice.length) {
+    const n = det.advice.length;
+    const i = det.index % n;
+    text = det.advice[i].text + (n > 1 ? `（${i + 1}/${n}）` : '');
+    tone = 'warn';
+  } else if (det.pose && det.framing) {
+    text = HEIGHT_HINT[det.framing];
+    tone = 'good';
+  } else if (!det.pose && performance.now() - det.lastPerson > NO_PERSON_AFTER) {
+    text = '畫面中沒有偵測到人';
+  }
+
+  if (text === det.shown) return;
+  det.shown = text;
+  ui.modelText.textContent = text;
+  ui.modelTag.className = tone ? `tag ${tone}` : 'tag';
+
+  // 有新的建議時播報一次（不搶在角度提示之後馬上講）
+  const top = det.advice[0];
+  if (top && top.text !== det.spoken && performance.now() - state.lastSpoken > SPEAK_GAP) {
+    det.spoken = top.text;
+    speak(top.text);
+  } else if (!top) {
+    det.spoken = '';
+  }
+}
+
+const BONES = [
+  [11, 12], [11, 13], [13, 15], [12, 14], [14, 16],
+  [11, 23], [12, 24], [23, 24], [23, 25], [25, 27], [24, 26], [26, 28],
+];
+
+/** 在取景畫面上畫出偵測到的骨架，讓拍攝者知道偵測有沒有抓對人 */
+function drawSkeleton(pose) {
+  const c = ui.skeleton;
+  const ctx = c.getContext('2d');
+  ctx.clearRect(0, 0, c.width, c.height);
+  if (!pose) return;
+  const lm = pose.landmarks;
+  const ok = (p) => p && p.visibility > PORTRAIT.visible;
+  const unit = Math.max(c.width, c.height) / 400;
+
+  ctx.lineWidth = 1.5 * unit;
+  ctx.lineCap = 'round';
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.8)';
+  ctx.beginPath();
+  for (const [a, b] of BONES) {
+    if (!ok(lm[a]) || !ok(lm[b])) continue;
+    ctx.moveTo(lm[a].x * c.width, lm[a].y * c.height);
+    ctx.lineTo(lm[b].x * c.width, lm[b].y * c.height);
+  }
+  ctx.stroke();
+
+  ctx.fillStyle = '#ffc53d';
+  for (const i of [0, 11, 12, 13, 14, 15, 16, 23, 24, 25, 26, 27, 28]) {
+    if (!ok(lm[i])) continue;
+    ctx.beginPath();
+    ctx.arc(lm[i].x * c.width, lm[i].y * c.height, 2.2 * unit, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
+// ── 相機 ─────────────────────────────────────
+function stopStream() {
+  if (state.stream) state.stream.getTracks().forEach((t) => t.stop());
+  state.stream = null;
+}
+
+async function startCamera() {
+  stopStream();
+  const stream = await navigator.mediaDevices.getUserMedia({
+    audio: false,
+    video: { facingMode: { ideal: state.facing }, width: { ideal: 3840 }, height: { ideal: 2160 } },
+  });
+  state.stream = stream;
+  ui.video.srcObject = stream;
+  ui.video.classList.toggle('mirror', state.facing === 'user');
+  ui.skeleton.classList.toggle('mirror', state.facing === 'user');
+  await ui.video.play().catch(() => {});
+  layoutFrame();
+  syncDetection();
+}
+
+async function setFacing(facing) {
+  state.facing = facing;
+  state.wasOk = null;
+  try {
+    await startCamera();
+  } catch (err) {
+    notify(cameraError(err), 8000);
+  }
+}
+
+function cameraError(err) {
+  if (!window.isSecureContext) return '相機只能在 HTTPS 網址下使用，請用 https:// 開頭的網址開啟。';
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return '這個瀏覽器不支援相機，請改用 Safari 或 Chrome。';
+  switch (err && err.name) {
+    case 'NotAllowedError': return native
+      ? '相機權限被拒絕。請到手機的「設定 → 應用程式 → 拍照教練 → 權限」允許相機，再重新開啟。'
+      : '相機權限被拒絕。請到瀏覽器的網站設定允許相機，再重新整理頁面。';
+    case 'NotFoundError': return '找不到相機。請確認這台裝置有相機。';
+    case 'NotReadableError': return '相機正被其他 App 使用，請關閉後再試。';
+    default: return '無法開啟相機，請重新整理頁面再試一次。';
+  }
+}
+
+/** 讓格線與水平儀對齊實際顯示的影像範圍（拍到的就是格線框住的範圍） */
+function layoutFrame() {
+  const vw = ui.video.videoWidth;
+  const vh = ui.video.videoHeight;
+  if (!vw || !vh) return;
+  const W = ui.stage.clientWidth;
+  const H = ui.stage.clientHeight;
+  const s = Math.min(W / vw, H / vh);
+  const w = vw * s;
+  const h = vh * s;
+  Object.assign(ui.frame.style, {
+    left: `${(W - w) / 2}px`, top: `${(H - h) / 2}px`, width: `${w}px`, height: `${h}px`,
+    right: 'auto', bottom: 'auto',
+  });
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  ui.skeleton.width = Math.round(w * dpr);
+  ui.skeleton.height = Math.round(h * dpr);
+}
+
+async function keepAwake() {
+  try {
+    if ('wakeLock' in navigator) await navigator.wakeLock.request('screen');
+  } catch { /* 省電模式下可能被拒絕，不影響使用 */ }
+}
+
+// ── 畫面分析：曝光與晃動提示 ─────────────────
+const probe = document.createElement('canvas');
+probe.width = 64;
+probe.height = 48;
+const probeCtx = probe.getContext('2d', { willReadFrequently: true });
+
+function exposureHint() {
+  if (ui.video.readyState < 2) return '';
+  probeCtx.drawImage(ui.video, 0, 0, 64, 48);
+  const d = probeCtx.getImageData(0, 0, 64, 48).data;
+  let sum = 0, bright = 0, centre = 0, cN = 0, edge = 0, eN = 0;
+  for (let y = 0; y < 48; y++) {
+    for (let x = 0; x < 64; x++) {
+      const i = (y * 64 + x) * 4;
+      const lum = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2]; // ITU-R BT.601 亮度
+      sum += lum;
+      if (lum >= 250) bright++;
+      if (x >= 20 && x < 44 && y >= 14 && y < 34) { centre += lum; cN++; } else { edge += lum; eN++; }
+    }
+  }
+  const n = 64 * 48;
+  const mean = sum / n;
+  if (bright / n > 0.15) return '亮部過曝：避開強光源，或換個方向取景';
+  if (edge / eN > 120 && centre / cN < 0.55 * (edge / eN)) return '可能逆光：主體偏暗，換個方向或讓主體面向光源';
+  if (mean < 40) return '畫面偏暗：靠近光源，並找支撐物穩住手機';
+  return '';
+}
+
+function showHint(text) {
+  ui.hint.textContent = text;
+  ui.hint.hidden = !text;
+}
+
+/** 顯示一則需要停留一段時間的通知，期間不被曝光提示蓋掉 */
+function notify(text, ms) {
+  state.noticeUntil = performance.now() + ms;
+  showHint(text);
+}
+
+function refreshHint() {
+  if (!state.stream || state.busy || performance.now() < state.noticeUntil) return;
+  showHint(state.shake > SHAKE_LIMIT ? '手機晃動中，穩住再按快門' : exposureHint());
+}
+
+// ── 拍照 ─────────────────────────────────────
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+
+async function shoot() {
+  if (state.busy || !state.stream || !ui.video.videoWidth) return;
+  state.busy = true;
+  ui.shutter.disabled = true;
+  try {
+    for (let s = state.timer; s > 0; s--) {
+      ui.countdown.hidden = false;
+      ui.countdown.textContent = String(s);
+      await wait(1000);
+    }
+    ui.countdown.hidden = true;
+
+    const canvas = document.createElement('canvas');
+    canvas.width = ui.video.videoWidth;
+    canvas.height = ui.video.videoHeight;
+    canvas.getContext('2d').drawImage(ui.video, 0, 0);
+    ui.flash.classList.remove('go');
+    void ui.flash.offsetWidth;
+    ui.flash.classList.add('go');
+
+    const blob = await new Promise((r) => canvas.toBlob(r, 'image/jpeg', 0.95));
+    if (blob) openReview(blob, canvas.width, canvas.height);
+  } finally {
+    state.busy = false;
+    ui.shutter.disabled = false;
+  }
+}
+
+function fileName() {
+  const d = new Date();
+  const p = (v) => String(v).padStart(2, '0');
+  return `photo-${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}.jpg`;
+}
+
+function openReview(blob, w, h) {
+  closeReview();
+  const file = new File([blob], fileName(), { type: 'image/jpeg' });
+  state.photo = { file, url: URL.createObjectURL(blob) };
+  ui.reviewImg.src = state.photo.url;
+  const angle = state.elev == null ? '' : `・${describeAngle(state.elev)}`;
+  // iPhone 的「下載」會存到「檔案」而不是相簿，提醒可以長按照片直接存
+  const iosTip = isIOS && !native ? '・長按照片可「儲存到照片」' : '';
+  ui.reviewMeta.textContent = `${state.scene.name}／${state.preset.name}${angle}・${w} × ${h}${iosTip}`;
+  ui.btnShare.hidden = !(navigator.canShare && navigator.canShare({ files: [file] }));
+  ui.btnSave.disabled = false;
+  ui.btnSave.textContent = native ? '存到相簿' : '下載照片';
+  ui.review.hidden = false;
+}
+
+function closeReview() {
+  if (state.photo) URL.revokeObjectURL(state.photo.url);
+  state.photo = null;
+  ui.review.hidden = true;
+  ui.reviewImg.removeAttribute('src');
+}
+
+function savePhoto() {
+  if (!state.photo) return;
+  if (native) {
+    ui.btnSave.disabled = true;
+    ui.btnSave.textContent = '儲存中…';
+    const reader = new FileReader();
+    reader.onload = () => native.savePhoto(String(reader.result).split(',')[1], state.photo.file.name);
+    reader.onerror = () => window.onNativePhotoSaved('無法讀取照片');
+    reader.readAsDataURL(state.photo.file);
+    return;
+  }
+  const a = make('a');
+  a.href = state.photo.url;
+  a.download = state.photo.file.name;
+  document.body.append(a);
+  a.click();
+  a.remove();
+}
+
+/** 原生端存檔完成後呼叫；error 為 null 代表成功 */
+window.onNativePhotoSaved = (error) => {
+  if (error) {
+    ui.btnSave.disabled = false;
+    ui.btnSave.textContent = '再試一次';
+    ui.reviewMeta.textContent = `儲存失敗：${error}`;
+  } else {
+    ui.btnSave.textContent = '已存到相簿';
+    ui.reviewMeta.textContent = '已存到相簿的 Pictures／PhotoCoach 資料夾';
+  }
+};
+
+/** Android 返回鍵：有開著的面板就先關閉，回傳 true 表示已處理 */
+window.onNativeBack = () => {
+  if (!ui.review.hidden) { closeReview(); return true; }
+  if (!ui.tips.hidden) { ui.tips.hidden = true; return true; }
+  return false;
+};
+
+async function sharePhoto() {
+  if (!state.photo) return;
+  try {
+    await navigator.share({ files: [state.photo.file] });
+  } catch { /* 使用者取消分享 */ }
+}
+
+// ── 技巧庫 ───────────────────────────────────
+function tipCategories() {
+  return [
+    { id: 'scene', name: `本場景：${state.scene.name}` },
+    ...TIP_GROUPS.map((g) => ({ id: g.id, name: g.name })),
+    { id: 'refs', name: '延伸閱讀' },
+  ];
+}
+
+function sceneTips() {
+  return [
+    ...state.scene.presets.map((p) => [`${p.name}（${describeRange(p)}）`, `${p.pose}${p.why}`]),
+    ...state.scene.tips.map((t) => ['', t]),
+  ];
+}
+
+function tipCard([title, body], cls = 'tip') {
+  const card = make('article', cls);
+  if (title) card.append(make('h4', '', title));
+  card.append(make('p', '', body));
+  return card;
+}
+
+function tipGroup(name, tips, cls) {
+  const sec = make('section', 'tip-group');
+  sec.append(make('h3', '', name), ...tips.map((t) => tipCard(t, cls)));
+  return sec;
+}
+
+function renderTips() {
+  const q = ui.tipSearch.value.trim().toLowerCase();
+  ui.tipCats.replaceChildren(...tipCategories().map((c) => chip(c.name, !q && c.id === state.tipCat, () => {
+    state.tipCat = c.id;
+    ui.tipSearch.value = '';
+    renderTips();
+    ui.tipList.scrollTop = 0;
+  })));
+
+  const out = [];
+  if (q) {
+    const hit = ([title, body]) => (title + body).toLowerCase().includes(q);
+    for (const g of TIP_GROUPS) {
+      const found = g.tips.filter(hit);
+      if (found.length) out.push(tipGroup(g.name, found));
+    }
+    for (const s of SCENES) {
+      const found = s.tips.filter((t) => t.toLowerCase().includes(q)).map((t) => ['', t]);
+      if (found.length) out.push(tipGroup(`場景：${s.name}`, found));
+    }
+    if (!out.length) out.push(make('p', 'empty', `找不到「${ui.tipSearch.value.trim()}」相關的技巧，換個關鍵字試試。`));
+  } else if (state.tipCat === 'scene') {
+    out.push(tipGroup(`${state.scene.name}的建議角度與要點`, sceneTips()));
+  } else if (state.tipCat === 'refs') {
+    out.push(make('p', 'note', '技巧庫的內容是攝影通則的整理；角度引導區間是依這些通則設定的介面參數，不是量測數據。想深入了解可以讀以下教科書：'));
+    out.push(tipGroup('延伸閱讀', REFERENCES.map((r) => ['', r]), 'tip ref'));
+  } else {
+    const g = TIP_GROUPS.find((x) => x.id === state.tipCat);
+    out.push(tipGroup(g.name, g.tips));
+  }
+  ui.tipList.replaceChildren(...out);
+}
+
+function openTips() {
+  state.tipCat = 'scene';
+  ui.tipSearch.value = '';
+  renderTips();
+  ui.tips.hidden = false;
+  ui.tipList.scrollTop = 0;
+}
+
+// ── 啟動 ─────────────────────────────────────
+async function start() {
+  const btn = $('start');
+  btn.disabled = true;
+  ui.note.classList.remove('error');
+
+  // 動作感測器權限必須在點擊事件內先要求（兩者共用同一個系統授權）
+  const motionOk = await askPermission(window.DeviceOrientationEvent);
+  await askPermission(window.DeviceMotionEvent);
+  try {
+    await startCamera();
+  } catch (err) {
+    ui.note.textContent = cameraError(err);
+    ui.note.classList.add('error');
+    btn.disabled = false;
+    return;
+  }
+
+  // 一律掛上監聽：未授權時瀏覽器只是不送事件，下方會改顯示說明
+  window.addEventListener('deviceorientation', onOrientation);
+  window.addEventListener('devicemotion', onMotion);
+  state.started = true;
+  ui.welcome.hidden = true;
+  keepAwake();
+  syncDetection();
+  if (state.scene.facing === 'user') selectScene(state.scene);
+
+  // 1.5 秒內沒有感測器資料：告知只剩格線與文字指引
+  setTimeout(() => {
+    if (!sensorLive()) {
+      showStaticCoach();
+      state.sensorNotice = true;
+      notify(motionOk
+        ? '這台裝置沒有傾斜感測器，無法即時量角度；仍可使用格線與技巧提示。'
+        : '未取得動作感測器權限，無法即時量角度；仍可使用格線與技巧提示。', 8000);
+    }
+  }, 1500);
+}
+
+function bind() {
+  $('start').addEventListener('click', start);
+  $('browseTips').addEventListener('click', openTips);
+  $('openTips').addEventListener('click', openTips);
+  $('closeTips').addEventListener('click', () => { ui.tips.hidden = true; });
+  ui.tipSearch.addEventListener('input', renderTips);
+
+  ui.sub.addEventListener('click', nextSub);
+  $('btnGrid').addEventListener('click', nextGrid);
+  $('btnTimer').addEventListener('click', () => {
+    state.timer = TIMERS[(TIMERS.indexOf(state.timer) + 1) % TIMERS.length];
+    ui.timerName.textContent = state.timer ? `定時 ${state.timer} 秒` : '定時 關';
+    $('btnTimer').classList.toggle('on', state.timer > 0);
+  });
+  ui.btnVoice.addEventListener('click', () => {
+    state.voice = !state.voice;
+    ui.btnVoice.setAttribute('aria-pressed', String(state.voice));
+    ui.voiceName.textContent = state.voice ? '語音 開' : '語音 關';
+    if (state.voice) {
+      state.wasOk = null;
+      speak('語音引導已開啟');
+    } else {
+      stopSpeaking();
+    }
+  });
+  $('btnFlip').addEventListener('click', () => {
+    state.autoFront = false;
+    setFacing(state.facing === 'user' ? 'environment' : 'user');
+  });
+  ui.shutter.addEventListener('click', shoot);
+
+  ui.btnSave.addEventListener('click', savePhoto);
+  ui.btnShare.addEventListener('click', sharePhoto);
+  $('btnBack').addEventListener('click', closeReview);
+
+  ui.video.addEventListener('loadedmetadata', layoutFrame);
+  ui.video.addEventListener('resize', layoutFrame);
+  window.addEventListener('resize', layoutFrame);
+
+  // 離開畫面時釋放相機（讓其他 App 可用），回來時重新開啟
+  document.addEventListener('visibilitychange', () => {
+    if (!state.started) return;
+    if (document.visibilityState === 'visible') {
+      keepAwake();
+      setFacing(state.facing);
+    } else {
+      stopStream();
+      stopSpeaking();
+      syncDetection();
+    }
+  });
+  ui.model.addEventListener('click', () => { det.index += 1; renderModel(); });
+}
+
+renderScenes();
+renderPresets();
+drawGrid();
+updateBand();
+showSub();
+showStaticCoach();
+bind();
+requestAnimationFrame(tick);
+setInterval(refreshHint, 700);
+setInterval(() => { if (state.stream && ui.tips.hidden && ui.review.hidden) nextSub(); }, SUB_ROTATE);
+
+if (!native && 'serviceWorker' in navigator && window.isSecureContext) {
+  navigator.serviceWorker.register('./sw.js').catch(() => {});
+}

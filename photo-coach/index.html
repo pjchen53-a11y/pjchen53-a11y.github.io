@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0c0e10">
+<meta name="description" content="拍照當下即時告訴你手機該放什麼角度，並內建完整的拍照技巧庫。">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="拍照教練">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<title>拍照教練</title>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+<main id="stage" aria-label="相機取景畫面">
+  <video id="video" playsinline muted autoplay></video>
+
+  <div id="frame" aria-hidden="true">
+    <svg id="grid" viewBox="0 0 100 100" preserveAspectRatio="none"></svg>
+    <canvas id="skeleton"></canvas>
+
+    <div id="level" hidden>
+      <span class="level-ref"></span>
+      <span class="level-line" id="levelLine"></span>
+      <span class="level-ref"></span>
+    </div>
+
+    <div id="bubble" hidden>
+      <span class="bubble-dot" id="bubbleDot"></span>
+    </div>
+  </div>
+
+  <aside id="gauge" hidden aria-hidden="true">
+    <div class="gauge-track">
+      <span class="gauge-band" id="gaugeBand"></span>
+      <span class="gauge-tick" style="top:0%"><i>+90</i></span>
+      <span class="gauge-tick" style="top:25%"><i>+45</i></span>
+      <span class="gauge-tick zero" style="top:50%"><i>0</i></span>
+      <span class="gauge-tick" style="top:75%"><i>−45</i></span>
+      <span class="gauge-tick" style="top:100%"><i>−90</i></span>
+      <span class="gauge-marker" id="gaugeMarker"><b id="gaugeRead">0°</b></span>
+    </div>
+  </aside>
+
+  <header class="topbar">
+    <div class="row" id="scenes" role="group" aria-label="拍攝場景"></div>
+    <div class="row" id="presets" role="group" aria-label="拍攝角度"></div>
+  </header>
+
+  <p id="hint" role="status" hidden></p>
+
+  <section class="dock">
+    <div id="coach">
+      <p id="coachMain" role="status" aria-live="polite">選好場景，把手機對準主體</p>
+      <button type="button" id="coachModel" hidden aria-label="下一則人像建議">
+        <span class="tag" id="modelTag">模特兒</span><span id="modelText"></span>
+      </button>
+      <button type="button" id="coachSub" aria-label="下一則提示">
+        <span class="tag" id="subTag">姿勢</span><span id="subText"></span>
+      </button>
+      <button type="button" id="openTips" class="link">技巧庫</button>
+    </div>
+
+    <nav class="controls" aria-label="相機控制">
+      <button type="button" class="ctl" id="btnGrid">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3h18v18H3zM9 3v18M15 3v18M3 9h18M3 15h18"/></svg>
+        <span id="gridName">三分法</span>
+      </button>
+      <button type="button" class="ctl" id="btnTimer">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2M9 2h6"/></svg>
+        <span id="timerName">定時 關</span>
+      </button>
+      <button type="button" id="shutter" aria-label="拍照"><span></span></button>
+      <button type="button" class="ctl" id="btnVoice" aria-pressed="false">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9zM16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/></svg>
+        <span id="voiceName">語音 關</span>
+      </button>
+      <button type="button" class="ctl" id="btnFlip">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4zM9.5 12a3 3 0 0 1 5-1.2M14.5 15a3 3 0 0 1-5 1.2M14.8 9v2h-2M9.2 18v-2h2"/></svg>
+        <span>切換鏡頭</span>
+      </button>
+    </nav>
+  </section>
+
+  <div id="countdown" hidden aria-live="assertive"></div>
+  <div id="flash" aria-hidden="true"></div>
+</main>
+
+<section id="welcome">
+  <div class="welcome-inner">
+    <p class="eyebrow">即時角度引導 · 技巧庫</p>
+    <h1>拍照教練</h1>
+    <p class="lead">選好要拍的題材，舉起手機。畫面會即時告訴你鏡頭要再往上、往下，還是要轉正。</p>
+    <ol class="steps">
+      <li><b>選場景</b>人像、美食、風景等 12 種題材，各有建議的拍攝角度。拍人像時還會看對方的取景與姿勢給建議。</li>
+      <li><b>跟著指示調整</b>右側角度尺的標記進入目標區，中間水平線變綠，就可以按快門。</li>
+      <li><b>隨時查技巧</b>構圖、光線、曝光、後製的要點都收在技巧庫。</li>
+    </ol>
+    <button type="button" id="start" class="primary">開啟相機開始拍</button>
+    <button type="button" id="browseTips" class="secondary">先看技巧庫</button>
+    <p class="fine" id="welcomeNote">需要相機與動作感測器權限。影像只在這支手機上處理，不會上傳。</p>
+  </div>
+</section>
+
+<section id="tipsPanel" hidden aria-label="技巧庫">
+  <header class="panel-head">
+    <h2>技巧庫</h2>
+    <button type="button" id="closeTips" class="close" aria-label="關閉技巧庫">關閉</button>
+  </header>
+  <div class="panel-tools">
+    <label class="sr" for="tipSearch">搜尋技巧</label>
+    <input type="search" id="tipSearch" placeholder="搜尋，例如：逆光、對焦、地平線" autocomplete="off">
+    <div class="row" id="tipCats" role="group" aria-label="技巧分類"></div>
+  </div>
+  <div id="tipList"></div>
+</section>
+
+<section id="review" hidden aria-label="照片預覽">
+  <img id="reviewImg" alt="剛拍的照片">
+  <p id="reviewMeta"></p>
+  <div class="review-actions">
+    <button type="button" id="btnShare" class="primary" hidden>分享／存到相簿</button>
+    <button type="button" id="btnSave" class="primary">下載照片</button>
+    <button type="button" id="btnBack" class="secondary">繼續拍</button>
+  </div>
+</section>
+
+<script type="module" src="js/app.js"></script>
+</body>
+</html>
