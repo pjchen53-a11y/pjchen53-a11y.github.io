@@ -1,0 +1,1494 @@
+<!DOCTYPE html>
+<!--
+  互動簡報範本（1600×900 舞台，自動縮放）
+  ─ 要改的地方都在 <script type="module"> 裡「全域設定」與「簡報內容（DECK）」兩段，其餘是引擎，不用動。
+  ─ 編輯時：Three.js 從 CDN 載入，需要網路；用瀏覽器直接開這個檔就能預覽。
+  ─ 正式場合：執行 python build_offline.py 本檔.html，產生可離線、可雙擊開啟的單一檔。
+  ─ 完整說明見範本資料夾「使用說明.md」。
+-->
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BO＋ACO 噴塗路徑｜示意摘要｜IJAMT 2025</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#eef3ee; --ink:#1c2a33; --muted:#5f707a; --line:#c3cfca; --blue:#2d5f8f; --blue2:#86aacb;
+  --accent:#e07b24; --acc2:#fdecdc; --green:#2f7d4a; --red:#b8321a; --panel:rgba(255,255,255,.86);
+  --mono:"JetBrains Mono",Consolas,monospace;
+  --ez:cubic-bezier(.65,0,.35,1);
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;background:#101416;overflow:hidden;font-family:"Noto Sans TC","Microsoft JhengHei","PingFang TC",sans-serif;color:var(--ink)}
+#stage{position:absolute;left:50%;top:50%;width:1600px;height:900px;background:radial-gradient(ellipse at 70% 40%,#f7faf6 0%,var(--bg) 70%);overflow:hidden;transform-origin:center center;user-select:none}
+
+/* ---------- 版面方框 ---------- */
+.box{position:absolute;background:var(--panel);border:1.5px solid #b9c8c2;border-radius:12px;overflow:hidden;
+  transition:left .8s var(--ez),top .8s var(--ez),width .8s var(--ez),height .8s var(--ez),opacity .45s,border-color .45s,background .45s;
+  box-shadow:0 6px 22px rgba(30,50,60,.06)}
+#hdr{left:40px;top:24px;width:860px;height:112px;padding:16px 28px 0 30px;border-left:6px solid var(--accent)}
+#kick{font-size:15px;letter-spacing:.16em;color:#5c7f9e;font-weight:500;white-space:nowrap}
+#ttl{margin-top:6px;font-size:36px;font-weight:900;line-height:1.2;white-space:nowrap}
+#pgb{position:absolute;right:18px;top:14px;font-family:var(--mono);font-size:13px;color:#7d8f9b;border:1px solid #c6d1cc;border-radius:4px;padding:2px 8px;background:#fff}
+#content{left:40px;top:152px;width:860px;height:600px;padding:26px 34px}
+#model{left:920px;top:24px;width:640px;height:544px;background:radial-gradient(ellipse at 50% 45%,#ffffff 0%,#f2f6f3 80%)}
+#mview{position:absolute;inset:0}
+#gl{position:absolute;left:0;top:0;width:100%;height:100%;display:block}
+#lbl{position:absolute;inset:0;pointer-events:none}
+#lbl svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+#mtag{position:absolute;left:14px;top:10px;font-size:12.5px;color:#7d8f9b;pointer-events:none;letter-spacing:.04em}
+#mtag b{color:var(--accent);font-weight:700;margin-right:6px}
+#param{left:920px;top:584px;width:640px;height:168px;padding:14px 20px}
+#say{position:absolute;left:40px;right:40px;top:768px;height:56px;display:flex;align-items:center;gap:14px;z-index:6;pointer-events:none}
+#say .no{font-family:var(--mono);font-size:14px;color:#fff;background:var(--accent);border-radius:20px;padding:5px 12px;white-space:nowrap}
+#say .tx{flex:1;font-size:21px;line-height:1.4;color:#22323c;background:rgba(255,255,255,.92);border:1px solid var(--line);border-left:5px solid var(--accent);border-radius:8px;padding:9px 16px;box-shadow:0 4px 14px rgba(30,50,60,.06);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;transition:opacity .25s}
+#dots{display:flex;gap:6px;flex-wrap:nowrap}
+#dots b{width:10px;height:10px;border-radius:50%;background:#c6d1cc}
+#dots b.on{background:var(--accent)} #dots b.done{background:#e9b48a}
+
+/* ---------- 版面模式 ---------- */
+#stage.L-wide #hdr{width:540px}
+#stage.L-wide #ttl{font-size:30px;margin-top:10px}
+#stage.L-wide #content{width:540px}
+#stage.L-wide #model{left:600px;width:960px}
+#stage.L-wide #param{left:600px;width:960px}
+#stage.L-flat #hdr{width:1520px}
+#stage.L-flat #content{width:1520px}
+#stage.L-flat #model{left:1640px;opacity:0}
+#stage.L-flat #param{left:1640px;opacity:0}
+#stage.L-cover #hdr{opacity:0;top:-140px}
+#stage.L-cover #content{top:40px;height:712px;width:800px;background:transparent;border-color:transparent;box-shadow:none;padding:60px 30px 0 40px}
+#stage.L-cover #model{left:780px;top:40px;width:800px;height:712px;background:transparent;border-color:transparent;box-shadow:none}
+#stage.L-cover #param{top:930px;opacity:0}
+
+/* ---------- 內容排版 ---------- */
+.ci{height:100%;display:flex;flex-direction:column;gap:16px;font-size:25px;line-height:1.55;animation:fin .45s ease both}
+@keyframes fin{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+[data-s]{opacity:0;transform:translateY(10px);transition:opacity .45s,transform .45s,background .35s,border-color .35s,filter .35s}
+[data-s].vis{opacity:1;transform:none}
+.dim{opacity:.32!important;filter:saturate(.4)}
+.pt{border-left:4px solid var(--blue2);padding:4px 0 4px 16px;transition:border-color .35s,background .35s}
+.pt b{display:block;font-size:26px;font-weight:700;color:var(--blue);line-height:1.35}
+.pt span{display:block;font-size:22px;color:#3b4a53;line-height:1.5}
+.pt.on,.on>.pt{border-left-color:var(--accent);background:linear-gradient(90deg,var(--acc2),rgba(253,236,220,0))}
+.pt.on b{color:#a84e0e}
+.lead{font-size:27px;font-weight:700;line-height:1.45}
+.lead em{font-style:normal;color:var(--accent)}
+.eq{font-family:"Cambria Math","Times New Roman",serif;font-size:29px;text-align:center;background:#f4f8f5;border:1px solid #cfdcd5;border-radius:10px;padding:12px 16px;color:#1d3446}
+.eq small{display:block;font-family:"Noto Sans TC",sans-serif;font-size:17px;color:var(--muted);margin-top:4px}
+.note{font-size:18px;color:var(--muted);line-height:1.55}
+.note b{color:var(--red)}
+.warn{font-size:20px;color:#7a3a10;background:#fff4ea;border:1px solid #f0c7a3;border-radius:8px;padding:10px 14px;line-height:1.5}
+.big{white-space:nowrap;font-family:var(--mono);font-weight:700;color:var(--accent);line-height:1}
+.mono{font-family:var(--mono)}
+.row{display:flex;gap:22px;align-items:stretch}
+.col{display:flex;flex-direction:column;gap:14px;flex:1;min-width:0}
+.grow{flex:1;min-height:0}
+.fig{display:flex;flex-direction:column;gap:6px;min-height:0;min-width:0}
+.fig .im{flex:1;min-height:0;background:#fff;border:1px solid #d3ddd8;border-radius:8px;display:flex;align-items:center;justify-content:center;overflow:hidden}
+.fig img{max-width:100%;max-height:100%;object-fit:contain;display:block}
+.fig .cap{font-size:17px;color:var(--muted);line-height:1.4}
+.fig .cap b{color:var(--ink)}
+.chip{display:inline-block;font-size:17px;border:1px solid #b9c6c1;border-radius:20px;padding:1px 12px;margin-right:6px;background:#fff;color:#3b4a53;vertical-align:middle}
+.chip.a{border-color:var(--accent);color:#a84e0e;background:var(--acc2)}
+
+/* 卡片 */
+.cards{display:grid;gap:16px}
+.card{background:#fff;border:1.5px solid #cbd7d1;border-radius:12px;padding:16px 18px;display:flex;flex-direction:column;gap:6px;transition:border-color .35s,box-shadow .35s,background .35s}
+.card .n{font-family:var(--mono);font-size:15px;color:var(--accent);font-weight:700;letter-spacing:.08em}
+.card b{font-size:25px;color:var(--ink);line-height:1.3}
+.card span{font-size:20px;color:#4c5b64;line-height:1.5}
+.card.on{border-color:var(--accent);box-shadow:0 0 0 4px rgba(224,123,36,.15);background:#fffaf5}
+
+/* 表格 */
+.tb{width:100%;border-collapse:collapse;font-size:21px;background:#fff;border-radius:10px;overflow:hidden}
+.tb th,.tb td{padding:9px 12px;border-bottom:1px solid #dbe4df;text-align:center;transition:background .35s,color .35s}
+.tb.tight td{padding:6px 12px}
+.tb th{font-size:16px;color:var(--muted);font-weight:700;background:#f2f6f3;line-height:1.35}
+.tb td:first-child,.tb th:first-child{text-align:left}
+.tb td.n{font-family:var(--mono)}
+.tb .hc{background:#fff1e4;color:#9a4a0c;font-weight:700}
+.tb tr.hr td{background:#fff6ec}
+.tb td.best{color:var(--accent);font-weight:800}
+
+/* 長條 */
+.bars{display:flex;flex-direction:column;gap:10px}
+.bar{display:grid;grid-template-columns:150px 1fr 96px;align-items:center;gap:12px;font-size:20px}
+.bar i{display:block;height:24px;border-radius:5px;background:var(--blue2);width:0;transition:width 1s var(--ez)}
+.bar.on i{background:var(--accent)}
+.bar .v{font-family:var(--mono);font-size:19px;text-align:right}
+
+/* 封面 */
+.cv-k{font-size:16px;letter-spacing:.2em;color:#5c7f9e;font-weight:500}
+.cv h1{font-size:56px;font-weight:900;line-height:1.22;margin-top:20px}
+.cv h1 em{font-style:normal;color:var(--accent)}
+.cv .s{font-size:24px;color:#4c5b64;margin-top:22px;line-height:1.6}
+.cv .a{font-size:20px;color:#3b4a53;margin-top:30px;line-height:1.7}
+.howto{margin-top:34px;display:flex;flex-wrap:wrap;gap:10px}
+.howto span{font-size:15px;color:#4c5b64;border:1px solid var(--line);background:rgba(255,255,255,.8);border-radius:6px;padding:6px 11px}
+.howto b{color:var(--accent);margin-right:6px}
+
+/* ---------- 參數面板 ---------- */
+#param{display:flex;flex-direction:column;gap:8px}
+#ro{display:flex;gap:10px}
+#ro:empty{display:none}
+#ro .r{flex:1;min-width:0;border-right:1px solid #e0e7e3;padding-right:8px}
+#ro .r:last-child{border-right:0}
+#ro .l{font-size:13px;color:var(--muted);letter-spacing:.03em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#ro .v{font-family:var(--mono);font-size:23px;font-weight:600;color:#22323c;line-height:1.2;white-space:nowrap}
+#ro .v small{font-size:13px;color:var(--muted);margin-left:3px;font-weight:400}
+#ro .r.hi .v{color:var(--accent)}
+#pc{font-size:17.5px;line-height:1.55;color:#33434c;flex:1;min-height:0}
+#pc b{color:var(--blue)}
+#pc .lg{display:flex;flex-wrap:wrap;gap:4px 16px}
+#pc .lg span{display:flex;align-items:center;gap:8px}
+#pc .lg i{display:inline-block;width:22px;height:10px;border-radius:3px}
+.cbar{height:14px;border-radius:3px;background:linear-gradient(90deg,#00008f,#0000ff,#00ffff,#7fff7f,#ffff00,#ff7f00,#ff0000,#7f0000)}
+.cbt{display:flex;justify-content:space-between;font-family:var(--mono);font-size:12.5px;color:var(--muted)}
+.rbars{display:flex;align-items:flex-end;gap:8px;height:58px}
+.rbars div{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;font-family:var(--mono);font-size:12px;color:var(--muted)}
+.rbars i{display:block;width:100%;background:var(--blue2);border-radius:3px 3px 0 0}
+.rbars div.on i{background:var(--accent)}
+#mbtn{position:absolute;right:12px;top:8px;z-index:3}
+#mbtn button{font:inherit;font-size:12.5px;border:1px solid #b9c6c1;background:rgba(255,255,255,.9);color:#2b3a43;border-radius:6px;padding:3px 9px;cursor:pointer}
+#mbtn button:hover{border-color:var(--accent)}
+#ctrl{position:absolute;right:14px;bottom:12px;display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;max-width:620px}
+#ctrl button{font:inherit;font-size:13px;border:1px solid #b9c6c1;background:#f7faf8;color:#2b3a43;border-radius:6px;padding:4px 10px;cursor:pointer}
+#ctrl button:hover{border-color:var(--accent)}
+#ctrl button.on{background:var(--accent);border-color:var(--accent);color:#fff}
+
+/* ---------- 標籤 ---------- */
+.tag{position:absolute;background:rgba(255,255,255,.95);border:1px solid #98aab6;border-radius:3px;padding:3px 8px;font-size:14.5px;line-height:1.35;color:#1f2d36;white-space:nowrap;transition:opacity .35s;box-shadow:0 2px 8px rgba(30,50,60,.08)}
+.tag small{display:block;font-size:12px;color:#5b6c77}
+.tag.hot{border-color:var(--accent);color:#9a4a0c}
+
+/* ---------- 進度路線 ---------- */
+#route{position:absolute;left:0;right:0;top:834px;height:66px;z-index:4;pointer-events:none}
+#route .ln{position:absolute;left:80px;right:80px;top:30px;height:2px;background:#bccbd6}
+#route .prog{position:absolute;left:80px;top:30px;height:2px;background:var(--accent);transition:width .6s}
+#route .st{position:absolute;top:24px;transform:translateX(-50%);text-align:center}
+#route .st b{display:block;width:13px;height:13px;border-radius:50%;background:#fff;border:2px solid #8fa6b8;margin:0 auto}
+#route .st span{position:absolute;left:50%;top:18px;transform:translateX(-50%);white-space:nowrap;font-size:13px;color:#7d8f9b}
+#route .st.past b{background:#e9b48a;border-color:#e9b48a}
+#route .st.cur b{background:var(--accent);border-color:var(--accent);box-shadow:0 0 0 5px rgba(224,123,36,.18)}
+#route .st.cur span{color:var(--accent);font-weight:700;font-size:14px}
+
+#tools{position:absolute;right:20px;top:848px;z-index:7;display:flex;gap:6px}
+#tools button{border:1px solid #b9c6c1;background:rgba(255,255,255,.9);border-radius:6px;width:32px;height:28px;cursor:pointer;font-size:15px;color:#33434c}
+#tools button:hover{border-color:var(--accent)}
+#fade{position:absolute;inset:0;background:var(--bg);opacity:0;pointer-events:none;z-index:20;transition:opacity .22s}
+#err{position:absolute;inset:0;display:none;align-items:center;justify-content:center;z-index:30;background:var(--bg);font-size:22px;color:#7a2f12;text-align:center;line-height:1.8}
+#pc .ci{font-size:inherit;line-height:inherit;gap:6px;animation:none}
+.tb td.on{background:#fff1e4;color:#9a4a0c;font-weight:800}
+.tb tr.on td{background:#fff6ec}
+#stage.notr .box,#stage.notr [data-s],#stage.notr .bar i{transition:none!important}
+#stage.notr .ci{animation:none!important}
+
+.refs{list-style:none;display:flex;flex-direction:column;gap:14px}
+.refs li{display:grid;grid-template-columns:62px 1fr;gap:8px;font-size:21px;line-height:1.5;color:#33434c}
+.refs li b{font-family:var(--mono);color:var(--accent);font-size:20px}
+.refs li i{color:var(--blue)}
+.card.pain{border-color:#e6a98a}.card.pain .n{color:#b8321a}.card.pain.on{border-color:#b8321a;box-shadow:0 0 0 4px rgba(184,50,26,.14);background:#fff6f2}
+@keyframes kwpop{0%{font-size:1em}45%{font-size:2em}100%{font-size:1.5em}}
+.kw{font-style:normal;font-weight:900;font-size:1em;line-height:1.1;color:#d0281a}
+.vis .kw{animation:kwpop .9s cubic-bezier(.3,1.4,.5,1) .15s forwards}
+.pt.pain b{color:#b8321a}.pt.pain.on{border-left-color:#b8321a;background:linear-gradient(90deg,#fdebe6,rgba(253,235,230,0))}
+.flowband{position:absolute;left:0;right:0;top:168px;height:210px;pointer-events:none}
+.flowband svg{width:100%;height:100%;overflow:visible;display:block}
+.fb-track{fill:none;stroke:var(--line);stroke-width:12;stroke-linecap:round;opacity:.55}
+.fb-flow{fill:none;stroke:var(--accent);stroke-width:4;stroke-linecap:round;stroke-dasharray:3 22;opacity:.7;animation:fbdash .3s linear infinite}
+@keyframes fbdash{to{stroke-dashoffset:-125}}
+.fb-dot{fill:var(--accent)}
+.fb-arrow{fill:var(--accent);opacity:.85}
+.fb-node{fill:var(--bg);stroke:var(--accent);stroke-width:3}
+.fb-num{fill:var(--accent);font-family:var(--mono);font-size:17px;font-weight:700}
+.fb-pill{fill:var(--bg);stroke:var(--accent);stroke-width:1.5}
+.fb-lbl{fill:var(--ink);font-size:19px;font-weight:700;font-family:"Noto Sans TC","Microsoft JhengHei",sans-serif}
+.pm{font-style:normal;font-family:var(--mono);font-weight:800;font-size:1.08em;color:var(--accent);background:var(--acc2);border-radius:5px;padding:0 6px;margin:0 1px;white-space:nowrap}
+#mtag{font-size:15px;top:12px;left:16px;z-index:3}#mtag b{margin-right:0}
+.ured{display:block;margin-top:4px;color:#c0392b;font-size:25px}
+#route .st{top:20px}#route .st b{width:21px;height:21px;line-height:17px;font-size:11.5px;font-weight:700;font-family:var(--mono);color:#6b7f8d}#route .st span{top:25px}#route .st.past b{color:#7a3d12}#route .st.cur b{color:#fff}
+#chap{position:absolute;inset:0;z-index:30;display:none;pointer-events:none}
+#chap .bg{position:absolute;inset:0;background:var(--bg);opacity:0;transition:opacity .45s}
+#chap .ck{position:absolute;left:0;right:0;top:322px;text-align:center;font-family:var(--mono);font-size:26px;letter-spacing:.35em;color:var(--accent);opacity:0;transition:opacity .35s}
+#chap .cl{position:absolute;left:640px;width:320px;top:560px;height:4px;border-radius:2px;background:var(--accent);transform:scaleX(0);transition:transform .7s cubic-bezier(.2,.8,.2,1),opacity .3s}
+#chap .cn{position:absolute;left:800px;top:450px;font-size:112px;font-weight:900;letter-spacing:.04em;color:var(--ink);white-space:nowrap;opacity:0;transform:translate(-50%,-50%) scale(1.06);transition:transform .45s ease-out,opacity .45s}
+#chap.in .bg{opacity:1}#chap.in .ck{opacity:1}#chap.in .cl{transform:scaleX(1)}#chap.in .cn{opacity:1;transform:translate(-50%,-50%) scale(1)}
+#chap.fly .bg{opacity:0;transition:opacity .6s}#chap.fly .ck,#chap.fly .cl{opacity:0}
+#chap.fly .cn{transition:transform .75s cubic-bezier(.65,0,.25,1),color .75s,font-weight .75s}
+#route .st.wait span{visibility:hidden}
+.fold{display:flex;flex-direction:column;gap:inherit;max-height:420px;overflow:hidden;transition:max-height .6s cubic-bezier(.4,0,.2,1),opacity .4s,margin .6s}
+.fold.gone{max-height:0;opacity:0;margin-bottom:-18px}
+.cmp .fig .cap{font-size:16px}
+.h2c{display:flex;flex-direction:column;gap:10px}
+.h2c div{display:grid;grid-template-columns:104px 1fr;align-items:center;gap:14px;font-size:22px;line-height:1.4;color:var(--muted)}
+.h2c i{font-style:normal;text-align:center;font-weight:700;font-size:21px;color:#fff;border-radius:6px;padding:4px 0}
+.h2c i.g{background:#7d8790}.h2c i.b{background:#2f6aa3}.h2c i.gr{background:#2f8f55}
+.h2c div.gr{color:var(--ink);font-weight:700}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:22px}
+.stats div{display:flex;flex-direction:column;gap:10px;font-size:18px;line-height:1.35;color:var(--muted)}
+.stats .big{font-size:42px}
+.h2t{font-size:21px}.h2t th{font-size:17px}.h2t td{padding:11px 12px}
+.tb th.on{background:#fff1e4;color:#9a4a0c}
+</style>
+<script type="importmap">
+{"imports": {"three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js", "three/addons/controls/OrbitControls.js": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/controls/OrbitControls.js"}}
+</script>
+</head>
+<body>
+<div id="stage" class="L-flat">
+  <div id="hdr" class="box"><div id="kick"></div><div id="ttl"></div><div id="pgb"></div></div>
+  <div id="content" class="box"></div>
+  <div id="model" class="box"><div id="mview"><canvas id="gl"></canvas><div id="lbl"><svg id="lsvg"></svg></div></div><div id="mtag"></div><div id="mbtn" class="ui"></div></div>
+  <div id="param" class="box"><div id="ro"></div><div id="pc"></div><div id="ctrl" class="ui"></div></div>
+  <div id="say"><span class="no" id="sayno"></span><span class="tx" id="saytx"></span><span id="dots"></span></div>
+  <div id="route"></div>
+  <div id="tools" class="ui"><button id="bPrev" title="上一步">‹</button><button id="bNext" title="下一步">›</button><button id="bFs" title="全螢幕 (F)">⛶</button></div>
+  <div id="fade"></div>
+  <div id="err"></div>
+</div>
+<script>
+window.addEventListener('error',function(ev){var e=document.getElementById('err');if(e){e.style.display='flex';e.innerHTML='程式錯誤：'+(ev.message||'')+'<br>行 '+(ev.lineno||'');}});
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+/* ================= 基本設定 ================= */
+const W = 1600, H = 900, D = Math.PI / 180, TAU = Math.PI * 2;
+const $ = id => document.getElementById(id);
+const stage = $('stage'), glc = $('gl'), mview = $('mview');
+const C = {
+  plate: '#e4ebe6', plate2: '#d6e0e6', steel: '#c8d1d8', dark: '#5a6772', edge: '#2d5f8f', blue: '#2d5f8f', blue2: '#86aacb',
+  accent: '#e07b24', chan: '#36536a', sponge: '#a7b1b8', mem: '#e6b84d', cat: '#3a3f44', ion: '#8e5bd6', green: '#2f9e6a', gray: '#b8c4cc', red: '#d0453a'
+};
+const HOT = new THREE.Color('#f0a35e'), HOTE = new THREE.Color('#c25a10');
+
+const renderer = new THREE.WebGLRenderer({ canvas: glc, antialias: true, alpha: true });
+renderer.setClearColor(0x000000, 0);
+const camera = new THREE.PerspectiveCamera(36, 1, 0.1, 800);
+camera.up.set(0, 0, 1); camera.position.set(10, -20, 12);
+const controls = new OrbitControls(camera, glc);
+controls.enableDamping = true; controls.dampingFactor = 0.08; controls.rotateSpeed = 0.7; controls.autoRotateSpeed = 0.9;
+
+let K = 1, PR = 1, VW = 0, VH = 0, VPR = 0;
+function fit() {
+  K = Math.min(innerWidth / W, innerHeight / H);
+  stage.style.transform = `translate(-50%,-50%) scale(${K})`;
+  PR = Math.min(2.5, (devicePixelRatio || 1) * K);
+}
+addEventListener('resize', fit);
+function sizeView() {
+  const w = mview.clientWidth, h = mview.clientHeight;
+  if (!w || !h) return false;
+  if (w !== VW || h !== VH || PR !== VPR) {
+    VW = w; VH = h; VPR = PR;
+    renderer.setPixelRatio(PR); renderer.setSize(w, h, false);
+    camera.aspect = w / h; camera.updateProjectionMatrix();
+  }
+  return true;
+}
+
+/* ================= 小工具 ================= */
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const smooth = t => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); };
+const ease = t => t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+const lerp = (a, b, t) => a + (b - a) * t;
+const fmt = (v, d = 2) => (Math.abs(v) < 1e-12 ? 0 : v).toFixed(d);
+const V3 = a => new THREE.Vector3(...a);
+function rng(seed) { let s = (seed >>> 0) || 1; return () => { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 4294967296; }; }
+
+function circleShape(r) { const s = new THREE.Shape(); s.absarc(0, 0, r, 0, TAU, false); return s; }
+function circlePath(x, y, r) { const p = new THREE.Path(); p.absarc(x, y, r, 0, TAU, true); return p; }
+function extrude(shape, w, seg = 48) { const g = new THREE.ExtrudeGeometry(shape, { depth: w, bevelEnabled: false, curveSegments: seg }); g.translate(0, 0, -w / 2); return g; }
+function cylZ(r, len, seg = 48, open = false) { return new THREE.CylinderGeometry(r, r, len, seg, 1, open).rotateX(Math.PI / 2); }
+function cylX(r, len, seg = 24) { return new THREE.CylinderGeometry(r, r, len, seg).rotateZ(Math.PI / 2); }
+
+/* ================= 零件系統（聚焦 / 高亮 / 爆炸） ================= */
+function part(S, name, { pos = [0, 0, 0], ex = [0, 0, 0], eg = 'main' } = {}) {
+  const root = new THREE.Group(), spin = new THREE.Group(); root.add(spin); root.position.set(...pos); S.world.add(root);
+  const p = { name, root, spin, base: V3(pos), ex: V3(ex), eg, mats: [], vis: 1, visT: 1, hot: 0, hotT: 0 };
+  S.parts[name] = p; if (!S.egs.includes(eg)) S.egs.push(eg); return p;
+}
+function addMesh(p, geo, color, o = {}) {
+  const fill = new THREE.MeshStandardMaterial({
+    color, transparent: true, opacity: o.op ?? 0.95, metalness: o.metal ?? 0.12, roughness: o.rough ?? 0.55,
+    side: o.side ?? THREE.FrontSide, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1, map: o.map || null,
+    emissive: o.emissive || '#000000'
+  });
+  const mesh = new THREE.Mesh(geo, fill);
+  if (o.pos) mesh.position.set(...o.pos); if (o.z !== undefined) mesh.position.z = o.z;
+  if (o.rz) mesh.rotation.z = o.rz;
+  (o.parent || p.spin).add(mesh);
+  const rec = { fill, base: new THREE.Color(color), op: fill.opacity, noDepth: !!o.noDepth };
+  if (o.noDepth) { fill.depthWrite = false; mesh.renderOrder = 2; }
+  if (o.edges !== false) {
+    const lg = new THREE.EdgesGeometry(geo, o.ang ?? 30);
+    const lm = new THREE.LineBasicMaterial({ color: o.edge || C.edge, transparent: true, opacity: o.eop ?? 0.7 });
+    mesh.add(new THREE.LineSegments(lg, lm));
+    rec.line = lm; rec.lbase = new THREE.Color(o.edge || C.edge); rec.lop = lm.opacity;
+  }
+  if (!o.free) p.mats.push(rec);
+  mesh.userData.rec = rec; return mesh;
+}
+function addObj(p, obj, mat, color, op = 1, parent) {
+  (parent || p.spin).add(obj);
+  const rec = mat.isLineBasicMaterial || mat.isLineDashedMaterial ? { line: mat, lbase: new THREE.Color(color), lop: op } : { fill: mat, base: new THREE.Color(color), op };
+  p.mats.push(rec); return obj;
+}
+function clearPart(p) {
+  for (const ch of [...p.spin.children]) { p.spin.remove(ch); ch.traverse(o => { o.geometry && o.geometry.dispose(); o.material && o.material.dispose && o.material.dispose(); }); }
+  p.mats = [];
+}
+function dashCircle(p, r, z, color, dash = .22) {
+  const pts = []; for (let i = 0; i <= 160; i++) { const a = i / 160 * TAU; pts.push(new THREE.Vector3(r * Math.cos(a), r * Math.sin(a), z)); }
+  const g = new THREE.BufferGeometry().setFromPoints(pts);
+  const m = new THREE.LineDashedMaterial({ color, dashSize: dash, gapSize: dash * .8, transparent: true });
+  const l = new THREE.Line(g, m); l.computeLineDistances(); return addObj(p, l, m, color, 1);
+}
+function arrow(p, from, dir, len, color, r = .09) {
+  const d = V3(dir).normalize(), g = new THREE.Group(); p.spin.add(g);
+  const sh = cylZ(r, len * .74, 16).rotateX(-Math.PI / 2); // 沿 +y
+  const cn = new THREE.ConeGeometry(r * 2.4, len * .26, 20);
+  const m1 = addMesh(p, sh, color, { edges: false, parent: g, op: 1 }); m1.position.y = len * .37;
+  const m2 = addMesh(p, cn, color, { edges: false, parent: g, op: 1 }); m2.position.y = len * .87;
+  g.position.set(...from); g.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d);
+  return g;
+}
+const match = (n, list) => list.some(f => f.endsWith('*') ? n.startsWith(f.slice(0, -1)) : n === f);
+function canvasTex(w, h, fn) {
+  const c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d'); fn(x, w, h);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
+}
+function jet(t) { t = clamp(t, 0, 1); return [clamp(1.5 - Math.abs(4 * t - 3), 0, 1), clamp(1.5 - Math.abs(4 * t - 2), 0, 1), clamp(1.5 - Math.abs(4 * t - 1), 0, 1)]; }
+
+//@@CONFIG_START（以下到 LIB_START：圖片與全域設定）
+/* 內容檔（示意摘要版）：Peng, Chen, Su, Lin, Int J Adv Manuf Technol 139(11–12) (2025) 5491–5509
+   "Automated spray path planning based on Bayesian optimization and ant colony optimization"
+   公開版：不含任何期刊原圖；圖表依原文內文與表 2 的數字重繪，3D 模型為示意。
+   用法：python make_deck.py deck_template.html content.js 鍛造噴塗路徑規劃_IJAMT2025摘要.html --title "..." */
+const IMG = {};
+
+//@@LIB_START（以下到 DECK_START：場景與工具，通常不用改）
+const spongeTex = () => canvasTex(512, 512, (x, w, h) => {
+  x.fillStyle = '#c3ccd2'; x.fillRect(0, 0, w, h); const r = rng(5);
+  for (let i = 0; i < 2600; i++) { x.fillStyle = r() < .5 ? 'rgba(90,103,114,.55)' : 'rgba(255,255,255,.7)'; x.beginPath(); x.arc(r() * w, r() * h, .6 + r() * 2.2, 0, TAU); x.fill(); }
+});
+
+const mlpParams = L => L.slice(1).reduce((a, b, i) => a + L[i] * b + b, 0);
+const legend = (layers, extra = []) => `<div class="lg">${[...new Map(layers.map(l => [l.label, l])).values()].map(l => `<span><i style="background:${l.type === 'porous' ? '#c3ccd2' : (l.color || C.plate2)}"></i>${l.label}</span>`).join('')}${extra.map(([c, t]) => `<span><i style="background:${c}"></i>${t}</span>`).join('')}</div>`;
+
+const SCENES = {};
+
+/* =====================================================================
+   場景 stack：多層堆疊結構（可爆炸拆解、聚焦、粒子流）
+   sopt：{ layers, ptc, gap }
+   ===================================================================== */
+SCENES.stack = (o) => {
+  const LAY = o.layers || (typeof DEF_LAYERS !== 'undefined' ? DEF_LAYERS : []), R = 8, mid = (LAY.length - 1) / 2, PT = o.ptc === undefined ? null : o.ptc;
+  const labels = {};
+  LAY.forEach((l, i) => {
+    const sq = l.type === 'plate' || l.type === 'film', c = sq ? 9.2 : R * .72, right = i % 2 === 0;
+    labels[l.id] = { p: l.id, at: [right ? c : -c, -c, 0], t: l.label || l.id, s: l.sub, dx: right ? 60 : -60, dy: ((i % 3) - 1) * 24, hot: !!l.hot };
+  });
+  if (PT && PT.label) labels.ptc = { p: 'ptc', at: [0, 0, 0], t: PT.label, dx: 150, dy: -40 };
+  return {
+    params: { ptc: 0 },
+    camScale: 1,
+    build(S) {
+      const tot = LAY.reduce((a, l) => a + l.th, 0), sp = spongeTex(); let z = -tot / 2;
+      LAY.forEach((l, i) => {
+        const zc = z + l.th / 2; z += l.th;
+        const p = part(S, l.id, { pos: [0, 0, zc], ex: [0, 0, (i - mid) * (o.gap || 1.75)] });
+        const col = l.color || C.plate2, edge = l.edge || C.edge;
+        if (l.type === 'plate') {
+          addMesh(p, new THREE.BoxGeometry(19, 19, l.th), col, { metal: .3, rough: .45, op: l.op ?? .95, edge });
+          if (l.bolts) for (const [x, y] of [[-8.3, -8.3], [8.3, -8.3], [8.3, 8.3], [-8.3, 8.3]]) addMesh(p, cylZ(.55, l.th + .3, 24), C.dark, { pos: [x, y, 0], edges: false });
+        } else if (l.type === 'porous') addMesh(p, cylZ(R, l.th, 96), '#ffffff', { map: sp, op: l.op ?? .96, edge: '#6f7d87' });
+        else if (l.type === 'disk') addMesh(p, cylZ(R, l.th, 96), col, { op: l.op ?? .95, edge });
+        else addMesh(p, new THREE.BoxGeometry(17.5, 17.5, l.th), col, { op: l.op ?? .7, edge });
+      });
+      S.pk = [];
+      if (PT) {
+        const pp = part(S, 'ptc'), r = rng(3), g = new THREE.SphereGeometry(.16, 14, 10);
+        for (let i = 0; i < (PT.n || 46); i++) {
+          const m = addMesh(pp, g, PT.color || C.ion, { edges: false, op: 1 }), a = r() * TAU, rr = Math.sqrt(r()) * (R - 1.2);
+          S.pk.push({ m, x: rr * Math.cos(a), y: rr * Math.sin(a), ph: r() });
+        }
+      }
+      S.t = 0;
+    },
+    update(S, dt) {
+      S.t += dt; if (!PT) return;
+      const P = S.parts, z0 = P[PT.from].root.position.z, z1 = P[PT.to].root.position.z;
+      for (const q of S.pk) { const f = (S.t * .35 + q.ph) % 1; q.m.position.set(q.x, q.y, lerp(z0, z1, f)); q.m.scale.setScalar(Math.max(.001, S.params.ptc)); }
+    },
+    labels,
+  };
+};
+
+/* =====================================================================
+   場景 pipe：逐案 CFD vs. 代理模型先篩選（流程示意）
+   sopt：{ n（≤100）, solveSec（單案求解秒數，未知填 null）, dlSub }
+   param mode：idle → trad → dl → verify → loop
+   ===================================================================== */
+SCENES.pipe = (o) => {
+  const N = Math.min(100, o.n || 100), G = (cx, cy, i, n = 10, sp = .5) => [cx + ((i % n) - (n - 1) / 2) * sp, cy + ((n - 1) / 2 - Math.floor(i / n)) * sp];
+  const DS = [-7.4, 0], CM = [0, 3.1], DL = [0, -3.1], RS = [7.4, 0], VF = [3.6, 3.1], DB = [-3.6, -3.1];
+  const LOOP = [[VF[0], VF[1] + .8, .3], [2, 6.2, 2.4], [-3.4, 5.6, 2.6], [-4.6, 0, 2.6], [DB[0], DB[1], 1.6]];
+  const r = rng(11), score = Array.from({ length: N }, () => r());
+  const rank = score.map((s, i) => i).sort((a, b) => score[a] - score[b]); const rk = []; rank.forEach((i, j) => rk[i] = j);
+  const hop = (a, b, u, h = 1.4) => [lerp(a[0], b[0], u), lerp(a[1], b[1], u), lerp(a[2] ?? .1, b[2] ?? .1, u) + h * Math.sin(Math.PI * u)];
+  const curvePt = (w, from) => { const pts = [from, ...LOOP], f = w * (pts.length - 1), k = Math.min(pts.length - 2, Math.floor(f)), u = f - k; return [0, 1, 2].map(j => lerp(pts[k][j], pts[k + 1][j], u)); };
+  const sec = typeof o.solveSec === 'number' ? o.solveSec : null;
+  return {
+    params: { mode: 'idle' },
+    ro: [
+      { l: '單一案例求解時間', f: () => sec === null ? '〔待填〕' : String(sec), u: sec === null ? '' : 's' },
+      { l: '已完成 CFD 案例', f: S => S.done, u: '件', hi: true },
+      { l: '累計求解時間', f: S => sec === null ? '—' : fmt(S.done * sec / 3600, 1), u: 'h' },
+    ],
+    onParam(S, k) { if (k === 'mode') S.t = 0; },
+    build(S) {
+      const dp = part(S, 'data');
+      const mat = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: .5, transparent: true });
+      S.tiles = new THREE.InstancedMesh(new THREE.BoxGeometry(.4, .4, .16), mat, N);
+      S.tiles.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(N * 3), 3);
+      dp.spin.add(S.tiles); dp.mats.push({ fill: mat, base: new THREE.Color('#ffffff'), op: 1 });
+      addMesh(dp, new THREE.BoxGeometry(5.4, 5.4, .06), '#ffffff', { pos: [DS[0], DS[1], -.08], op: .7, edge: '#9db3a8' });
+      const cp = part(S, 'comsol', { pos: [...CM, .9] });
+      addMesh(cp, new THREE.BoxGeometry(2.4, 2.4, 1.8), '#3f78ad', { op: .9, edge: '#1d3f60' });
+      addMesh(cp, new THREE.BoxGeometry(2.0, 2.0, .05), '#d9e7f3', { pos: [0, 0, .93], edges: false });
+      const lp = part(S, 'dl', { pos: [...DL, .9] });
+      addMesh(lp, new THREE.BoxGeometry(2.4, 2.4, 1.8), C.accent, { op: .92, edge: '#8a4510' });
+      for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) addMesh(lp, new THREE.SphereGeometry(.16, 12, 8), '#fff', { pos: [-.6 + i * .6, -.6 + j * .6, .95], edges: false });
+      const bp = part(S, 'db', { pos: [...DB, .7] });
+      addMesh(bp, cylZ(1.0, 1.4, 40), '#7d9a8a', { op: .9, edge: '#3d5a4a' });
+      for (const z of [-.25, .25]) addMesh(bp, new THREE.TorusGeometry(1.0, .04, 8, 48), '#3d5a4a', { pos: [0, 0, z], edges: false });
+      arrow(bp, [1.1, 0, 0], [1, 0, 0], 1.2, '#3d5a4a', .07);
+      const rp = part(S, 'rank'); addMesh(rp, new THREE.BoxGeometry(5.4, 5.4, .06), '#ffffff', { pos: [RS[0], RS[1], -.08], op: .7, edge: '#9db3a8' });
+      const vp = part(S, 'ver'); addMesh(vp, new THREE.BoxGeometry(2.8, 1.2, .06), '#ffffff', { pos: [VF[0], VF[1], -.08], op: .85, edge: C.green });
+      const lo = part(S, 'loop'); const curve = new THREE.CatmullRomCurve3(LOOP.map(V3));
+      addMesh(lo, new THREE.TubeGeometry(curve, 90, .07, 8), C.green, { edges: false, op: .9 });
+      S.lo = lo; S.db = bp; S.t = 0; S.done = 0; S.cur = Array.from({ length: N }, (_, i) => [...G(...DS, i), .1]);
+    },
+    update(S, dt) {
+      S.t += dt; const m = S.params.mode, t = S.t, M = new THREE.Matrix4(), col = new THREE.Color();
+      const base = new THREE.Color('#9fb6c9'), good = new THREE.Color('#2f9e6a'), bad = new THREE.Color('#c9d3da'), done = new THREE.Color('#3f78ad');
+      S.lo.alpha = m === 'loop' ? 1 : 0; S.db.alpha = m === 'idle' || m === 'trad' ? 0 : 1;
+      let solved = 0;
+      for (let i = 0; i < N; i++) {
+        let p = [...G(...DS, i), .1], sc = 1; col.copy(base);
+        if (m === 'trad') {
+          const s0 = i < 6 ? i * 1.1 : 6.6 + (i - 6) * .16, d = i < 6 ? 1.05 : .5, u = (t - s0) / d, end = [...G(...RS, i), .1];
+          if (u >= 1) { p = end; col.copy(done); solved++; }
+          else if (u > 0) { const c = [...CM, 1.9]; p = u < .45 ? hop(p, c, u / .45) : u < .6 ? c : hop(c, end, (u - .6) / .4); col.copy(u < .5 ? base : done); }
+        } else if (m !== 'idle') {
+          const s0 = i * .022, u = m === 'dl' ? (t - s0) / .9 : 1, tg = [...G(...RS, rk[i]), .1], c = [...DL, 1.9];
+          if (u >= 1) { p = tg; col.copy(bad).lerp(good, Math.pow(1 - score[i], 3)); }
+          else if (u > 0) { p = u < .5 ? hop(p, c, u / .5) : hop(c, tg, (u - .5) / .5); if (u >= .5) col.copy(bad).lerp(good, Math.pow(1 - score[i], 3)); }
+          if (m !== 'dl') {
+            if (rk[i] < 5) {
+              const v = m === 'verify' ? clamp((t - rk[i] * .35) / 1.4, 0, 1) : 1, vt = [VF[0] - 1 + rk[i] * .5, VF[1], .1], c2 = [...CM, 1.9];
+              if (v > 0) p = v < .5 ? hop(tg, c2, v / .5) : hop(c2, vt, (v - .5) / .5);
+              col.copy(good);
+              if (m === 'loop') { const w = clamp((t - .3 - rk[i] * .2) / 1.8, 0, 1); if (w > 0) { p = curvePt(w, vt); sc = 1 - smooth((w - .85) / .15); } }
+            } else col.lerp(bad, .55);
+          }
+        }
+        const q = S.cur[i]; for (let k = 0; k < 3; k++) q[k] += (p[k] - q[k]) * Math.min(1, dt * 9);
+        M.makeScale(sc + .001, sc + .001, sc + .001).setPosition(q[0], q[1], q[2]); S.tiles.setMatrixAt(i, M); S.tiles.setColorAt(i, col);
+      }
+      S.done = m === 'trad' ? solved : m === 'verify' || m === 'loop' ? Math.min(5, Math.floor(clamp((t - .7) / .35 + 1, 0, 5))) : 0;
+      S.tiles.instanceMatrix.needsUpdate = true; S.tiles.instanceColor.needsUpdate = true;
+    },
+    labels: {
+      data: { p: 'data', at: [DS[0], DS[1] + 2.7, .1], t: o.dataT || '大量設計案例', s: '每一組都需要評估', dx: -20, dy: -60 },
+      comsol: { p: 'comsol', at: [0, 0, .9], t: 'CFD 逐案模擬', s: '建模 → 網格 → 求解 → 後處理', dx: -60, dy: -70, hot: true },
+      dl: { p: 'dl', at: [0, 0, .9], t: '代理模型', s: o.dlSub || '輸入特徵 → 預測目標值', dx: 50, dy: 70, hot: true },
+      db: { p: 'db', at: [0, 0, .7], t: '訓練資料庫', s: '既有 CFD 案例訓練模型', dx: -60, dy: 70 },
+      rank: { p: 'rank', at: [RS[0] + 1.3, RS[1] - 2.7, .1], t: '依預測值排序', s: '綠色＝預測表現較佳', dx: 10, dy: 50 },
+      ver: { p: 'ver', at: [VF[0] + 1.4, VF[1], .1], t: '少量候選送回 CFD 模擬複驗', dx: 30, dy: -70, hot: true },
+      loop: { p: 'loop', at: [-1, 6, 2.5], t: '複驗結果加入資料庫', s: '資料循環，逐步擴充', dx: -40, dy: -40 },
+      done: { p: 'rank', at: [RS[0] + 1.3, RS[1] + 2.7, .1], t: '已完成 CFD 的案例', dx: 10, dy: -60 },
+    },
+  };
+};
+
+/* =====================================================================
+   場景 mlp：多層感知器與正則化策略
+   sopt：{ layers, act, inT, outT, dropRate }
+   param：pulse（前向傳遞動畫 0/1）、strat（none｜l1｜l2｜l1l2｜drop｜l2drop）
+   ===================================================================== */
+SCENES.mlp = (o) => {
+  const LAY = o.layers || (typeof MLP_LAYERS !== 'undefined' ? MLP_LAYERS : [8, 16, 1]), NL = LAY.length, XS = LAY.map((_, l) => -6.4 + 12.8 * l / (NL - 1));
+  const zOf = (n, i) => { const sp = n > 1 ? Math.min(.8, 8.4 / (n - 1)) : 0; return (i - (n - 1) / 2) * sp; };
+  const DR = o.dropRate ?? .05, act = o.act || 'ReLU', hm = Math.max(1, Math.floor((NL - 1) / 2)), eL = Math.min(1, NL - 2);
+  const labels = {
+    in: { p: 'L0', at: [XS[0], 0, zOf(LAY[0], LAY[0] - 1)], t: '輸入層 ' + LAY[0], s: o.inT || '〔輸入特徵說明〕', dx: -30, dy: -60 },
+    out: { p: 'L' + (NL - 1), at: [XS[NL - 1], 0, 0], t: '輸出 ' + LAY[NL - 1], s: o.outT || '〔輸出說明〕', dx: 20, dy: 60, hot: true },
+    l1: { p: 'E' + eL, at: [(XS[eL] + XS[eL + 1]) / 2, 0, 2.5], t: 'L1：小權重被壓成 0', s: '連線變稀疏', dx: -30, dy: -90, hot: true },
+    l2: { p: 'E' + eL, at: [(XS[eL] + XS[eL + 1]) / 2, 0, 2.5], t: 'L2：所有權重整體縮小', s: '連線變淡', dx: -30, dy: -90, hot: true },
+    dr: { p: 'L' + hm, at: [XS[hm], 0, 0], t: 'Dropout ' + DR, s: '訓練時隨機停用少數神經元', dx: 40, dy: 100, hot: true },
+  };
+  for (let l = 1; l < NL - 1; l++) labels['h' + l] = { p: 'L' + l, at: [XS[l], 0, zOf(LAY[l], LAY[l] - 1)], t: '隱藏層 ' + LAY[l], s: act, dx: l % 2 ? -20 : 20, dy: -50 - (l % 2) * 10 };
+  return {
+    params: { pulse: 0, strat: 'none' },
+    camScale: 1,
+    ro: [
+      { l: '網路架構', f: () => LAY.join('-'), u: '' },
+      { l: '可訓練參數', f: () => mlpParams(LAY).toLocaleString(), u: '個', hi: true },
+      ...(o.reg === false ? [{ l: '活化函數', f: () => act, u: '' }] : [{ l: '目前策略', f: S => ({ none: 'No Reg', l1: 'L1', l2: 'L2', l1l2: 'L1+L2', drop: 'Dropout', l2drop: 'L2+Dropout' })[S.params.strat], u: '' }]),
+    ],
+    /* sopt.reg = false：不展示正則化（隱藏策略切換鈕與 L1/L2/Dropout 讀數） */
+    controls: o.reg === false ? [] : [{ type: 'seg', key: 'strat', opts: [['none', 'No Reg'], ['l1', 'L1'], ['l2', 'L2'], ['l1l2', 'L1+L2'], ['drop', 'Dropout'], ['l2drop', 'L2+Drop']] }],
+    build(S) {
+      const r = rng(21); S.neu = []; S.edges = [];
+      LAY.forEach((n, l) => {
+        const p = part(S, 'L' + l), rad = n > 16 ? .12 : .19; const arr = [];
+        for (let i = 0; i < n; i++) { const m = addMesh(p, new THREE.SphereGeometry(rad, 16, 12), l === 0 ? '#5c7f9e' : l === NL - 1 ? C.accent : '#86aacb', { edges: false, op: 1, free: true }); m.position.set(XS[l], 0, zOf(n, i)); arr.push(m); }
+        S.neu.push(arr);
+      });
+      for (let l = 0; l < NL - 1; l++) {
+        const a = LAY[l], b = LAY[l + 1], pos = [], w = [];
+        for (let i = 0; i < a; i++) for (let j = 0; j < b; j++) { pos.push(XS[l], 0, zOf(a, i), XS[l + 1], 0, zOf(b, j)); const g = (r() + r() + r() - 1.5) / 1.5; w.push({ i, j, w: g }); }
+        const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+        const col = new Float32Array(pos.length); g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+        const m = new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, opacity: .8 });
+        const p = part(S, 'E' + l); addObj(p, new THREE.LineSegments(g, m), m, '#ffffff', .8);
+        S.edges.push({ g, col, w, a, b });
+      }
+      S.t = 0; S.drop = new Set(); S.dt = 0;
+    },
+    update(S, dt) {
+      const p = S.params; S.t += dt; S.dt += dt;
+      const st = p.strat, L1 = st === 'l1' || st === 'l1l2', L2 = st === 'l2' || st === 'l1l2' || st === 'l2drop', DO = st === 'drop' || st === 'l2drop';
+      if (S.dt > .7) { S.dt = 0; S.drop.clear(); if (DO) { const r = rng(Math.floor(S.t * 10)); for (let l = 1; l < NL - 1; l++) for (let i = 0; i < LAY[l]; i++) if (r() < DR) S.drop.add(l + ':' + i); } }
+      const lo = new THREE.Color('#e6edf1'), hi = new THREE.Color('#1f4f7c'), neg = new THREE.Color('#c25a10'), tmp = new THREE.Color();
+      const wave = p.pulse ? (S.t * 1.6) % (NL + 1) : -9;
+      S.edges.forEach((E, l) => {
+        let k = 0;
+        for (const e of E.w) {
+          let a = Math.abs(e.w); if (L1 && a < .35) a = 0; else if (L1) a -= .2; if (L2) a *= .55;
+          if (S.drop.has(l + ':' + e.i) || S.drop.has((l + 1) + ':' + e.j)) a = 0;
+          const pul = Math.exp(-((wave - l - .5) ** 2) / .08);
+          tmp.copy(lo).lerp(e.w < 0 ? neg : hi, clamp(a * .85 + pul * .35, 0, 1));
+          for (let v = 0; v < 2; v++) { E.col[k++] = tmp.r; E.col[k++] = tmp.g; E.col[k++] = tmp.b; }
+        }
+        E.g.attributes.color.needsUpdate = true;
+      });
+      S.neu.forEach((arr, l) => arr.forEach((m, i) => {
+        const off = S.drop.has(l + ':' + i), pul = Math.exp(-((wave - l) ** 2) / .06), r = m.userData.rec;
+        r.fill.color.copy(r.base).lerp(new THREE.Color(C.accent), pul * .9); r.fill.opacity = off ? .12 : 1; m.scale.setScalar(1 + pul * .5);
+      }));
+    },
+    labels,
+  };
+};
+
+/* =====================================================================
+   場景 cv：資料切分、k-fold 交叉驗證與重複 Runs
+   sopt：{ n, test, k, runs }（預設取上方 CV 設定）
+   param mode：split → fold → final → runs；fold、run、auto
+   ===================================================================== */
+SCENES.cv = (o) => {
+  const cvd = typeof CV !== 'undefined' ? CV : { n: 100, test: 20, k: 4, runs: 100 }, n = o.n || cvd.n, test = o.test ?? cvd.test, k = o.k || cvd.k, runs = o.runs || cvd.runs, nt = n - test, per = Math.ceil(nt / k);
+  const cols = 5, rows = Math.ceil(per / cols), rowsT = Math.ceil(test / cols), fw = 3.5, fh = Math.max(rows, rowsT) * .66 + .26, stepX = 3.7;
+  const span = (k - 1) * stepX + 1.2 + stepX, x0 = -span / 2 + .4;
+  const FX = Array.from({ length: k }, (_, i) => x0 + i * stepX), TX = FX[k - 1] + stepX + 1.2;
+  const slot = (cx, s, rr) => [cx + ((s % cols) - (cols - 1) / 2) * .66, ((Math.floor(s / cols)) - (rr - 1) / 2) * -.66];
+  const labels = {
+    tv: { p: 'frames', at: [(FX[0] + FX[k - 1]) / 2, fh / 2, 0], t: 'Train + Validation', s: `前 ${nt} 筆`, dx: -10, dy: -70 },
+    te: { p: 'frames', at: [TX, fh / 2, 0], t: '固定 Test', s: `後 ${test} 筆`, dx: 10, dy: -70 },
+    val: { p: 'tiles', at: S => [FX[(S.params.fold || 1) - 1], 0, .5], t: `這一折做驗證（${per} 筆）`, s: `其餘 ${nt - per} 筆訓練`, dx: 30, dy: -110, hot: true },
+    model: { p: 'model', at: [0, 0, .8], t: `Final：用 ${nt} 筆重新訓練`, s: '再對固定 Test 計算指標', dx: 40, dy: -40, hot: true },
+  };
+  FX.forEach((x, i) => labels['f' + (i + 1)] = { p: 'frames', at: [x, -fh / 2, 0], t: 'F' + (i + 1), dx: -10, dy: 40 });
+  return {
+    discrete: ['run', 'fold'],
+    params: { mode: 'split', fold: 0, auto: false, run: 1 },
+    ro: [
+      { l: 'Run', f: S => S.params.run, u: '/ ' + runs, hi: true },
+      { l: '驗證 Fold', f: S => S.params.fold ? 'F' + S.params.fold : '—', u: '' },
+      { l: '每 Fold', f: () => `${nt - per} / ${per}`, u: 'Train/Val' },
+      { l: '每策略訓練次數', f: () => String(runs * (k + 1)), u: '次' },
+    ],
+    onParam(S, key, v) { if (key === 'run') this.perm(S, v); if (key === 'mode') S.t = 0; },
+    perm(S, run) { const r = rng(42 + run * 31), a = Array.from({ length: nt }, (_, i) => i); for (let i = nt - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } S.slot = []; a.forEach((c, s) => S.slot[c] = s); },
+    build(S) {
+      const tp = part(S, 'tiles');
+      const mat = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: .5, transparent: true });
+      S.im = new THREE.InstancedMesh(new THREE.BoxGeometry(.56, .56, .18), mat, n);
+      S.im.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(n * 3), 3);
+      tp.spin.add(S.im); tp.mats.push({ fill: mat, base: new THREE.Color('#fff'), op: 1 });
+      const fp = part(S, 'frames');
+      FX.forEach(x => addMesh(fp, new THREE.BoxGeometry(fw, fh, .04), '#ffffff', { pos: [x, 0, -.12], op: .8, edge: '#9db3a8' }));
+      addMesh(fp, new THREE.BoxGeometry(fw, fh, .04), '#eef1f3', { pos: [TX, 0, -.12], op: .9, edge: '#7d8f9b' });
+      const mp = part(S, 'model', { pos: [(FX[0] + TX) / 2 + .6, fh / 2 + 3, 1.2] }); addMesh(mp, new THREE.IcosahedronGeometry(.8, 1), C.accent, { op: .92, edge: '#8a4510' }); S.mp = mp;
+      this.perm(S, 1); S.cur = Array.from({ length: n }, () => [0, 0, 0]); S.t = 0; S.ft = 0;
+    },
+    update(S, dt) {
+      const p = S.params; S.t += dt;
+      if (p.auto) { S.ft += dt; if (p.mode === 'fold' && S.ft > 1.4) { S.ft = 0; setParam(S, 'fold', p.fold % k + 1, true); } if (p.mode === 'runs' && S.ft > (p.run < 6 ? .9 : .12)) { S.ft = 0; if (p.run < runs) setParam(S, 'run', p.run + 1, true); } }
+      const M = new THREE.Matrix4(), col = new THREE.Color(), tr = new THREE.Color('#86aacb'), va = new THREE.Color(C.accent), te = new THREE.Color('#b8c4cc'), ok = new THREE.Color('#2f9e6a'), dim = new THREE.Color('#dfe6ea');
+      for (let c = 0; c < n; c++) {
+        let pos, z = 0;
+        if (c >= nt) { pos = slot(TX, c - nt, rowsT); col.copy(p.mode === 'final' ? ok : te); if (p.mode === 'fold' || p.mode === 'runs') col.lerp(dim, .5); }
+        else {
+          const s = S.slot[c], f = Math.min(k - 1, Math.floor(s / per)); pos = slot(FX[f], s - f * per, rows);
+          col.copy(tr); if ((p.mode === 'fold' || p.mode === 'runs') && p.fold === f + 1) { col.copy(va); z = .35; }
+        }
+        const q = S.cur[c]; q[0] += (pos[0] - q[0]) * Math.min(1, dt * 7); q[1] += (pos[1] - q[1]) * Math.min(1, dt * 7); q[2] += (z - q[2]) * Math.min(1, dt * 7);
+        M.makeTranslation(q[0], q[1], q[2]); S.im.setMatrixAt(c, M); S.im.setColorAt(c, col);
+      }
+      S.im.instanceMatrix.needsUpdate = true; S.im.instanceColor.needsUpdate = true;
+      S.mp.alpha = p.mode === 'final' ? 1 : 0; S.mp.spin.rotation.z += dt * .8;
+    },
+    labels,
+  };
+};
+
+/* =====================================================================
+   場景 serp：蛇形流道（幾何、沿程壓力色、流動粒子、A-A 截面）
+   sopt：{ n 彎道數（預設 4）, W, D 初始寬、深（mm）, k mm→場景比例（預設 1.4）, L 直線段長（示意，未依比例）}
+   param：W、D（mm，可動畫）、pc 壓力色（0–1）、flow 流動粒子（0–1）、sec A-A 截面（0–1）
+   標籤：in out str bend sec pin pout
+   ===================================================================== */
+SCENES.serp = (o) => {
+  const N = o.n ?? 4, P = N + 1, k = o.k || 1.4, pitch = o.pitch || 3.4, R = pitch / 2, L = o.L || 12, T = 2.4;
+  const xs = i => (i - N / 2) * pitch, seg = L + Math.PI * R, tot = P * L + N * Math.PI * R;
+  const pw = P * pitch + 1.2, ph = L + 2 * R + 1.6, xOut = xs(N), yOut = N % 2 === 0 ? -L / 2 : L / 2;
+  /* 中心線：直線段 NS 段、彎道 NB 段；每段記錄中心、切線、長度、沿程位置 s（0＝入口，1＝出口） */
+  const NS = 8, NB = 24, cells = [], line = [];
+  for (let i = 0; i < P; i++) {
+    const down = i % 2 === 0, x = xs(i), y0 = down ? L / 2 : -L / 2, dir = down ? -1 : 1;
+    for (let j = 0; j < NS; j++) cells.push({ x, y: y0 + dir * L * (j + .5) / NS, tx: 0, ty: dir, len: L / NS * 1.02, s: (i * seg + L * (j + .5) / NS) / tot, bend: false });
+    for (let j = 0; j <= 30; j++) line.push([x, y0 + dir * L * j / 30]);
+    if (i < N) {
+      const yb = down ? -L / 2 : L / 2, cx = x + R, arc = a => [cx + R * Math.cos(a), yb + R * Math.sin(a)];
+      const aAt = u => down ? Math.PI + Math.PI * u : Math.PI - Math.PI * u;
+      for (let j = 0; j < NB; j++) {
+        const a = aAt((j + .5) / NB), [px, py] = arc(a), t = down ? [-Math.sin(a), Math.cos(a)] : [Math.sin(a), -Math.cos(a)];
+        cells.push({ x: px, y: py, tx: t[0], ty: t[1], len: Math.PI * R / NB * 1.1, s: (i * seg + L + Math.PI * R * (j + .5) / NB) / tot, bend: true });
+      }
+      for (let j = 1; j < 24; j++) line.push(arc(aAt(j / 24)));
+    }
+  }
+  const cum = [0]; for (let i = 1; i < line.length; i++) cum.push(cum[i - 1] + Math.hypot(line[i][0] - line[i - 1][0], line[i][1] - line[i - 1][1]));
+  const posAt = u => {
+    const d = u * cum[cum.length - 1]; let i = 1; while (i < cum.length - 1 && cum[i] < d) i++;
+    const a = line[i - 1], b = line[i], f = (d - cum[i - 1]) / Math.max(1e-6, cum[i] - cum[i - 1]), l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+    return [lerp(a[0], b[0], f), lerp(a[1], b[1], f), (b[0] - a[0]) / l, (b[1] - a[1]) / l];
+  };
+  const b0 = cells.find(c => c.bend && c.s > (L + Math.PI * R / 2) / tot - .01), mid = cells[Math.min(cells.length - 1, 2 * (NS + NB) + NS / 2)];
+  return {
+    params: { W: o.W ?? 1.0, D: o.D ?? .5, pc: 0, flow: 0, sec: 0 },
+    camScale: 1,
+    ro: [
+      { l: '寬度 W', f: S => fmt(S.params.W, 2), u: 'mm' },
+      { l: '深度 D', f: S => fmt(S.params.D, 2), u: 'mm' },
+      { l: '水力直徑 Dh', f: S => fmt(2 * S.params.W * S.params.D / (S.params.W + S.params.D), 3), u: 'mm', hi: true },
+      { l: '寬深比 W/D', f: S => fmt(S.params.W / S.params.D, 2), u: '' },
+    ],
+    build(S) {
+      const pl = part(S, 'plate');
+      addMesh(pl, new THREE.BoxGeometry(pw, ph, T), C.steel, { pos: [0, 0, -T / 2], op: .22, noDepth: true, edge: '#7d8f9b', eop: .55 });
+      const box = new THREE.BoxGeometry(1, 1, 1), ps = part(S, 'str'), pb = part(S, 'bend');
+      S.cells = cells.map(c => { const m = addMesh(c.bend ? pb : ps, box, o.color || '#3d86d6', { edges: false, op: .97, pos: [c.x, c.y, 0] }); m.rotation.z = Math.atan2(c.ty, c.tx) - Math.PI / 2; return { ...c, m }; });
+      const po = part(S, 'ports');
+      addMesh(po, new THREE.SphereGeometry(.42, 20, 14), C.green, { pos: [xs(0), L / 2, .35], edges: false, op: 1 });
+      addMesh(po, new THREE.SphereGeometry(.42, 20, 14), C.red, { pos: [xOut, yOut, .35], edges: false, op: 1 });
+      const sc = part(S, 'sec');
+      addMesh(sc, new THREE.BoxGeometry(pw + .5, .05, T + .4), C.accent, { pos: [0, 0, -T / 2], op: .3, edge: C.accent, noDepth: true });
+      const fp = part(S, 'flow'), r = rng(7), g = new THREE.SphereGeometry(.13, 12, 8); S.pk = [];
+      for (let i = 0; i < 80; i++) S.pk.push({ m: addMesh(fp, g, '#ffffff', { edges: false, op: 1 }), ph: r(), off: (r() - .5) * .55 });
+      S.t = 0; S.cs = new THREE.Color(o.color || '#3d86d6'); S.cj = new THREE.Color();
+    },
+    update(S, dt) {
+      const p = S.params; S.t += dt; const w = p.W * k, d = p.D * k, lb = (R + w / 2) * Math.PI / NB * 1.06;
+      S.parts.sec.alpha = p.sec;
+      for (const c of S.cells) {
+        c.m.scale.set(w, c.bend ? lb : c.len, d); c.m.position.z = -d / 2;
+        const [r, g, b] = jet(1 - c.s); S.cj.setRGB(r, g, b, THREE.SRGBColorSpace); c.m.userData.rec.base.copy(S.cs).lerp(S.cj, p.pc);
+      }
+      for (const q of S.pk) { const [x, y, tx, ty] = posAt((S.t * .05 + q.ph) % 1); q.m.position.set(x - ty * q.off * w, y + tx * q.off * w, .14); q.m.scale.setScalar(Math.max(.001, p.flow)); }
+    },
+    labels: {
+      in: { p: 'ports', at: [xs(0), L / 2, .35], t: 'Inlet', s: '均勻入口速度（對應流量 Q）', dx: -40, dy: -60 },
+      out: { p: 'ports', at: [xOut, yOut, .35], t: 'Outlet', s: '出口表壓 0 Pa', dx: 50, dy: 50 },
+      str: { p: 'str', at: [mid.x, mid.y, 0], t: '直線段', s: '主要損失：管壁摩擦', dx: 40, dy: -70 },
+      bend: { p: 'bend', at: [b0.x, b0.y, 0], t: '180° 彎道', s: '次要損失：N × K_bend', dx: -50, dy: 60, hot: true },
+      sec: { p: 'sec', at: [pw / 2 + .25, 0, 0], t: 'A-A 截面', s: '寬 W × 深 D', dx: 50, dy: -40, hot: true },
+      pin: { p: 'str', at: [xs(0), L / 2 - .5, 0], t: '入口：壓力最高', dx: -60, dy: 40 },
+      pout: { p: 'str', at: [xOut, yOut + (yOut < 0 ? .5 : -.5), 0], t: '出口：壓力最低', dx: 40, dy: -50 },
+    },
+  };
+};
+
+/* 每個場景都可用 sopt.lab 覆寫標籤文字，例：sopt: { lab: { db: { t: '新標題', s: '新說明' } } } */
+for (const key of Object.keys(SCENES)) {
+  const make = SCENES[key];
+  SCENES[key] = (o = {}) => { const sc = make(o); if (o.lab) for (const id in o.lab) sc.labels[id] = { ...(sc.labels[id] || {}), ...o.lab[id] }; return sc; };
+}
+
+/* 製作輔助：用滑鼠把 3D 模型轉到想要的角度後按 C，
+   目前鏡頭會以「cam: [...], tgt: [...]」格式印在主控台並複製到剪貼簿，可直接貼進 step（已扣除 camScale）。 */
+addEventListener('keydown', e => {
+  if ((e.key !== 'c' && e.key !== 'C') || e.ctrlKey || e.metaKey || e.altKey) return;
+  const S = window.__deck && window.__deck.cur; if (!S || !S.scene) return;
+  const k = S.camScale || 1, t = controls.target, r = v => +v.toFixed(1);
+  const cam = camera.position.toArray().map((v, i) => r(t.getComponent(i) + (v - t.getComponent(i)) / k)), tgt = t.toArray().map(r);
+  const txt = `cam: [${cam.join(', ')}], tgt: [${tgt.join(', ')}]`;
+  console.log(txt); if (navigator.clipboard) navigator.clipboard.writeText(txt).catch(() => { });
+});
+
+/* =====================================================================
+   版面小工具
+   pt(顯現步驟, 粗體標題, 說明, 高亮步驟)　fig(圖, 圖說, 顯現步驟, style)　PH('名稱')＝灰色佔位圖
+   ===================================================================== */
+const pt = (s, b, t, on) => `<div class="pt" data-s="${s}"${on !== undefined ? ` data-on="${on}"` : ''}><b>${b}</b>${t ? `<span>${t}</span>` : ''}</div>`;
+const PH = t => 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="640" height="480" viewBox="0 0 640 480"><rect width="640" height="480" fill="#eef2f4"/><circle cx="320" cy="240" r="190" fill="#dfe7ec" stroke="#9fb3c0" stroke-width="3" stroke-dasharray="10 8"/><text x="320" y="232" text-anchor="middle" font-family="Microsoft JhengHei,sans-serif" font-size="30" font-weight="700" fill="#5f707a">${t}</text><text x="320" y="276" text-anchor="middle" font-family="Microsoft JhengHei,sans-serif" font-size="22" fill="#8a9aa4">（圖位：在 IMG 填入圖檔路徑）</text></svg>`);
+const fig = (src, cap, s, style = '') => `<div class="fig grow"${s !== undefined ? ` data-s="${s}"` : ''} style="${style}"><div class="im"><img src="${src}"></div>${cap ? `<div class="cap">${cap}</div>` : ''}</div>`;
+const num = v => typeof v === 'number';
+const CMPV = (() => {
+  if (typeof CMP === 'undefined') return { ok: false, w: 100, wb: 100, pct: null, eq: '', bt: '〔請填入〕', xt: '〔請填入〕' };
+  const b = CMP.base.v, x = CMP.next.v, ok = num(b) && num(x) && b !== 0;
+  const pct = ok ? ((CMP.lowerIsBetter ? b - x : x - b) / b * 100).toFixed(1) : null;
+  const eq = !ok ? `(A − B) ／ A × 100%<small>A：${CMP.base.name}　B：${CMP.next.name}（在 CMP 填入數值後自動計算）</small>`
+    : CMP.lowerIsBetter ? `(${b} − ${x}) ／ ${b} × 100% ≈ ${pct}%` : `(${x} − ${b}) ／ ${b} × 100% ≈ ${pct}%`;
+  return { ok, w: ok ? clamp(x / Math.max(b, x) * 100, 2, 100) : 100, wb: ok ? clamp(b / Math.max(b, x) * 100, 2, 100) : 100, pct, eq, bt: num(b) ? String(b) : '〔請填入〕', xt: num(x) ? String(x) : '〔請填入〕' };
+})();
+
+
+//@@DECK_START（以下到 ENGINE_START：簡報內容）
+/* =====================================================================
+   自訂場景 spray（沿用完整版）：模具表面（坡度圖／3D 高度圖）、ACO 路徑收斂、螞蟻、噴槍與噴塗覆蓋（示意）
+   param：sl 坡度色、hm 高度圖變形、path 路徑、it 路徑收斂程度（0 分散 → 1 收斂）、ants 螞蟻、noz 噴槍、cov 覆蓋圖、pw 路徑白化（皆 0–1）
+   標籤：flat wall low cav path ant noz cov
+   ===================================================================== */
+SCENES.spray = (o) => {
+  const GX = 15, GY = 21, NX = 76, NY = 106, DX = -1.4, DEP = 1.6, WALL = .9, HMIN = -1.7, NP = 48, NT = 300, NA = 26, RC = 1.05, LAP = 25, RATE = .85;
+  const sdC = (x, y, cx, cy, r) => Math.hypot(x - cx, y - cy) - r;
+  const sdB = (x, y, cx, cy, hx, hy) => { const dx = Math.abs(x - cx) - hx, dy = Math.abs(y - cy) - hy; return Math.hypot(Math.max(dx, 0), Math.max(dy, 0)) + Math.min(Math.max(dx, dy), 0); };
+  const sdK = (x, y, ax, ay, bx, by, r) => { const px = x - ax, py = y - ay, vx = bx - ax, vy = by - ay, h = clamp((px * vx + py * vy) / (vx * vx + vy * vy), 0, 1); return Math.hypot(px - vx * h, py - vy * h) - r; };
+  /* 模穴（參考原文模具簡化）：圓頭（內有凸台）＋桿身＋底座＋斜支管 */
+  const sdf = (x, y) => { x -= DX; return Math.min(sdC(x, y, 0, 6, 3), sdB(x, y, 0, 0, 1.7, 6), sdB(x, y, 0, -7.5, 2.3, 1.5), sdK(x, y, 1, -5, 5.2, -1.6, 1.3)); };
+  const depth = (x, y) => smooth(-sdf(x, y) / WALL) * (1 - .55 * smooth(-sdC(x - DX, y, 0, 6, 1.0) / .6));
+  const NV = NX * NY, hx = GX / (NX - 1), hy = GY / (NY - 1);
+  const X = new Float32Array(NV), Y = new Float32Array(NV), DP = new Float32Array(NV), ZG = new Float32Array(NV), ZH = new Float32Array(NV), SN = new Float32Array(NV), ZD = new Float32Array(NV), COV = new Float32Array(NV);
+  for (let j = 0; j < NY; j++) for (let i = 0; i < NX; i++) { const k = j * NX + i, x = -GX / 2 + i * hx, y = GY / 2 - j * hy; X[k] = x; Y[k] = y; DP[k] = depth(x, y); ZG[k] = -DEP * DP[k]; }
+  /* 坡度（角度）→ 式 (2) Min–Max 正規化 → 式 (3) 高度圖（H_max = 0、H_min = HMIN） */
+  const SL = new Float32Array(NV); let smin = 1e9, smax = -1e9;
+  for (let j = 0; j < NY; j++) for (let i = 0; i < NX; i++) {
+    const k = j * NX + i, i0 = Math.max(0, i - 1), i1 = Math.min(NX - 1, i + 1), j0 = Math.max(0, j - 1), j1 = Math.min(NY - 1, j + 1);
+    const gx = (ZG[j * NX + i1] - ZG[j * NX + i0]) / ((i1 - i0) * hx), gy = (ZG[j0 * NX + i] - ZG[j1 * NX + i]) / ((j1 - j0) * hy);
+    SL[k] = Math.atan(Math.hypot(gx, gy)) / D;
+  }
+  /* 示意用：坡度先做 3×3 平滑，讓高度圖的低谷較寬、較平順 */
+  const SB = new Float32Array(NV);
+  for (let pass = 0; pass < 3; pass++) {
+    for (let j = 0; j < NY; j++) for (let i = 0; i < NX; i++) { let s = 0, n = 0; for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) { const ii = i + di, jj = j + dj; if (ii >= 0 && ii < NX && jj >= 0 && jj < NY) { s += SL[jj * NX + ii]; n++; } } SB[j * NX + i] = s / n; }
+    SL.set(SB);
+  }
+  for (let k = 0; k < NV; k++) { smin = Math.min(smin, SL[k]); smax = Math.max(smax, SL[k]); }
+  for (let k = 0; k < NV; k++) { SN[k] = (SL[k] - smin) / (smax - smin); ZH[k] = HMIN + (1 - SN[k]) * (0 - HMIN); ZD[k] = ZG[k]; }
+  const samp = (A, x, y) => { const fi = clamp((x + GX / 2) / hx, 0, NX - 1.001), fj = clamp((GY / 2 - y) / hy, 0, NY - 1.001), i = Math.floor(fi), j = Math.floor(fj), u = fi - i, v = fj - j, k = j * NX + i; return (A[k] * (1 - u) + A[k + 1] * u) * (1 - v) + (A[k + NX] * (1 - u) + A[k + NX + 1] * u) * v; };
+  /* 收斂路徑：沿模壁（中間坡面）一圈 */
+  const C0 = [], add = (x, y) => C0.push([x + DX, y]);
+  const arcP = (cx, cy, r, a0, a1, n) => { for (let i = 0; i <= n; i++) { const a = (a0 + (a1 - a0) * i / n) * D; add(cx + r * Math.cos(a), cy + r * Math.sin(a)); } };
+  add(-1.85, -8.55); add(-1.85, -6.45); add(-1.25, -6.45); arcP(0, 6, 2.55, 240.7, -60.7, 36);
+  add(1.25, -3.70); add(4.665, -0.94); arcP(5.2, -1.6, .85, 129, -51, 10); add(1.85, -5.40); add(1.85, -8.55);
+  const resample = (pts, n) => {
+    const P = [...pts, pts[0]], cum = [0]; for (let i = 1; i < P.length; i++) cum.push(cum[i - 1] + Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]));
+    const L = cum[cum.length - 1], out = []; let k = 1;
+    for (let i = 0; i < n; i++) { const d = i / n * L; while (cum[k] < d) k++; const f = (d - cum[k - 1]) / ((cum[k] - cum[k - 1]) || 1); out.push([lerp(P[k - 1][0], P[k][0], f), lerp(P[k - 1][1], P[k][1], f)]); }
+    return out;
+  };
+  const CONV = resample(C0, NP), r = rng(17);
+  const jit = (ax, ay) => CONV.map(([x, y]) => [clamp(x + (r() - .5) * ax, -6.6, 6.6), clamp(y + (r() - .5) * ay, -9.9, 9.9)]);
+  const EXP = jit(7.5, 5.5), ALT = [jit(4.5, 3.5), jit(5, 4)];
+  const curve = pts => new THREE.CatmullRomCurve3(pts.map(([x, y]) => new THREE.Vector3(x, y, 0)), true, 'centripetal');
+  const zAt = (x, y) => samp(ZD, x, y);
+  const col = h => new THREE.Color(h), mix3 = (a, b, t) => [lerp(a.r, b.r, t), lerp(a.g, b.g, t), lerp(a.b, b.b, t)];
+  const cSt0 = col('#ccd4da'), cSt1 = col('#8e9aa4'), cH0 = col('#3b2fa0'), cH1 = col('#2aa7b5'), cH2 = col('#f0d03c'), cDark = col('#3a3f44');
+  const cLo = col('#e0321e'), cMid = col('#2fbf3a'), cHi = col('#1f3fd6'), tmpC = new THREE.Color();
+  const STL = new Float32Array(NV * 3), SLC = new Float32Array(NV * 3), HTC = new Float32Array(NV * 3);
+  for (let k = 0; k < NV; k++) {
+    const a = mix3(cSt0, cSt1, DP[k]); STL.set(a, k * 3);
+    const [jr, jg, jb] = jet(SN[k]); tmpC.setRGB(jr, jg, jb, THREE.SRGBColorSpace); SLC.set([tmpC.r, tmpC.g, tmpC.b], k * 3);
+    const t = 1 - SN[k], h = t < .5 ? mix3(cH0, cH1, t / .5) : mix3(cH1, cH2, (t - .5) / .5); HTC.set(h, k * 3);
+  }
+  const covCol = c => c < .5 ? mix3(cLo, cMid, c / .5) : mix3(cMid, cHi, (c - .5) / .5);
+  /* 噴槍沿目前路徑繞一圈的覆蓋量（示意：圓形噴幅、中心權重高） */
+  const paint = (S) => {
+    COV.fill(0); const cv = curve(S.curPts), M = 500, dtv = LAP / M;
+    for (let m = 0; m < M; m++) {
+      const p = cv.getPointAt(m / M), i0 = Math.max(0, Math.floor((p.x - RC + GX / 2) / hx)), i1 = Math.min(NX - 1, Math.ceil((p.x + RC + GX / 2) / hx)), j0 = Math.max(0, Math.floor((GY / 2 - p.y - RC) / hy)), j1 = Math.min(NY - 1, Math.ceil((GY / 2 - p.y + RC) / hy));
+      for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const k = j * NX + i, d = Math.hypot(X[k] - p.x, Y[k] - p.y); if (d < RC) COV[k] = Math.min(1, COV[k] + dtv * RATE * (1 - (d / RC) ** 2)); }
+    }
+    S.covIt = S.params.it;
+  };
+  const lab = (p, at, t, s, dx, dy, hot) => ({ p, at, t, s, dx, dy, hot });
+  const wallXY = [DX - 1.72, 1.2], flatXY = [5.0, 7.4], cavXY = [DX, -1.5];
+  return {
+    params: { sl: 0, hm: 0, path: 0, it: 1, ants: 0, noz: 0, cov: 0, pw: 0 },
+    camScale: 1,
+    build(S) {
+      const sp = part(S, 'surf');
+      const g = new THREE.PlaneGeometry(GX, GY, NX - 1, NY - 1); g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(NV * 3), 3));
+      S.surf = addMesh(sp, g, '#ffffff', { edges: false, op: 1, rough: .62, metal: .12, side: THREE.DoubleSide });
+      S.surf.material.vertexColors = true; S.surf.material.needsUpdate = true; S.geo = g; S.lastHm = -1;
+      const bl = part(S, 'block'), T = 3.4, e = '#7d8f9b';
+      addMesh(bl, new THREE.BoxGeometry(GX, .08, T), '#a9b4bc', { pos: [0, -GY / 2, -T / 2], edge: e, op: 1 });
+      addMesh(bl, new THREE.BoxGeometry(GX, .08, T), '#a9b4bc', { pos: [0, GY / 2, -T / 2], edge: e, op: 1 });
+      addMesh(bl, new THREE.BoxGeometry(.08, GY, T), '#b6c0c7', { pos: [-GX / 2, 0, -T / 2], edge: e, op: 1 });
+      addMesh(bl, new THREE.BoxGeometry(.08, GY, T), '#b6c0c7', { pos: [GX / 2, 0, -T / 2], edge: e, op: 1 });
+      addMesh(bl, new THREE.BoxGeometry(GX, GY, .08), '#9aa6ae', { pos: [0, 0, -T], edge: e, op: 1 });
+      const inst = (pn, n, rad, color) => {
+        const p = S.parts[pn] || part(S, pn), m = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: .45, transparent: true });
+        const im = new THREE.InstancedMesh(new THREE.SphereGeometry(rad, 10, 8), m, n); im.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(n * 3), 3); im.frustumCulled = false;
+        for (let i = 0; i < n; i++) im.setColorAt(i, new THREE.Color(color)); p.spin.add(im); p.mats.push({ fill: m, base: new THREE.Color('#ffffff'), op: 1 }); return im;
+      };
+      S.trail = inst('path', NT, .075, '#c2185b'); S.wp = inst('path', NP, .19, '#d81b60');
+      S.alt = [inst('alt', NT / 2, .06, '#ec9cbd'), inst('alt', NT / 2, .06, '#ec9cbd')];
+      S.antM = inst('ants', NA, .17, '#5a3a22');
+      const nz = part(S, 'noz');
+      addMesh(nz, cylZ(.34, 1.5, 28), '#5f6d78', { pos: [0, 0, 1.15], edge: '#2b3640' });
+      addMesh(nz, new THREE.ConeGeometry(.22, .45, 20).rotateX(-Math.PI / 2), '#2b3640', { pos: [0, 0, .22], edges: false, op: 1 });
+      addMesh(nz, new THREE.BoxGeometry(5.5, .16, .16), '#7d8a94', { pos: [2.9, 0, 1.6], edges: false, op: 1 });
+      addMesh(nz, new THREE.ConeGeometry(RC, 2.2, 36, 1, true).rotateX(Math.PI / 2), '#cfe6ff', { pos: [0, 0, -1.1], edges: false, op: .38, noDepth: true, side: THREE.DoubleSide });
+      S.t = 0; S.tn = 0; S.nz = [0, 0, 0]; S.ap = []; S.curPts = CONV.map(p => [...p]); S.covIt = -9; S.zAt = zAt;
+    },
+    update(S, dt) {
+      const p = S.params; S.t += dt; const it = clamp(p.it, 0, 1), e = smooth(it);
+      /* 幾何：模具形狀 ↔ 3D 高度圖 */
+      if (Math.abs(p.hm - S.lastHm) > 1e-4) {
+        const pos = S.geo.attributes.position; for (let k = 0; k < NV; k++) { ZD[k] = lerp(ZG[k], ZH[k], p.hm); pos.setZ(k, ZD[k]); }
+        pos.needsUpdate = true; S.geo.computeVertexNormals(); S.lastHm = p.hm;
+      }
+      /* 目前路徑（分散 → 收斂） */
+      for (let i = 0; i < NP; i++) S.curPts[i] = [lerp(EXP[i][0], CONV[i][0], e), lerp(EXP[i][1], CONV[i][1], e)];
+      if (p.cov > .001 && Math.abs(S.covIt - p.it) > 1e-3) paint(S);
+      /* 頂點顏色：鋼材 → 坡度 → 高度 → 覆蓋 */
+      const ca = S.geo.attributes.color.array, dk = .88 * p.cov;
+      for (let k = 0; k < NV; k++) {
+        const k3 = k * 3; let c0 = STL[k3], c1 = STL[k3 + 1], c2 = STL[k3 + 2];
+        if (p.sl > 0) { c0 = lerp(c0, SLC[k3], p.sl); c1 = lerp(c1, SLC[k3 + 1], p.sl); c2 = lerp(c2, SLC[k3 + 2], p.sl); }
+        if (p.hm > 0) { c0 = lerp(c0, HTC[k3], p.hm); c1 = lerp(c1, HTC[k3 + 1], p.hm); c2 = lerp(c2, HTC[k3 + 2], p.hm); }
+        if (dk > 0) {
+          c0 = lerp(c0, cDark.r, dk); c1 = lerp(c1, cDark.g, dk); c2 = lerp(c2, cDark.b, dk);
+          const v = COV[k]; if (v > 0) { const cc = covCol(v), w = p.cov * Math.min(1, v * 6); c0 = lerp(c0, cc[0], w); c1 = lerp(c1, cc[1], w); c2 = lerp(c2, cc[2], w); }
+        }
+        ca[k3] = c0; ca[k3 + 1] = c1; ca[k3 + 2] = c2;
+      }
+      S.geo.attributes.color.needsUpdate = true;
+      /* 路徑點與費洛蒙軌跡 */
+      const M = new THREE.Matrix4(), cv = curve(S.curPts), W1 = new THREE.Color('#ffffff'), sc = .7 + .5 * e;
+      const cT = new THREE.Color('#f1b3cc').lerp(new THREE.Color('#b0124f'), e).lerp(W1, p.pw), cW = new THREE.Color('#d81b60').lerp(W1, p.pw);
+      for (let i = 0; i < NT; i++) { const q = cv.getPoint(i / NT); M.makeScale(sc, sc, sc).setPosition(q.x, q.y, zAt(q.x, q.y) + .18); S.trail.setMatrixAt(i, M); S.trail.setColorAt(i, cT); }
+      for (let i = 0; i < NP; i++) { const [x, y] = S.curPts[i]; M.makeTranslation(x, y, zAt(x, y) + .25); S.wp.setMatrixAt(i, M); S.wp.setColorAt(i, cW); }
+      S.trail.instanceMatrix.needsUpdate = true; S.trail.instanceColor.needsUpdate = true; S.wp.instanceMatrix.needsUpdate = true; S.wp.instanceColor.needsUpdate = true;
+      const acv = ALT.map(A => curve(A.map((a, i) => [lerp(CONV[i][0], a[0], Math.max(.4, 1 - e)), lerp(CONV[i][1], a[1], Math.max(.4, 1 - e))])));
+      acv.forEach((c, m) => { for (let i = 0; i < NT / 2; i++) { const q = c.getPoint(i / (NT / 2)); M.makeTranslation(q.x, q.y, zAt(q.x, q.y) + .11); S.alt[m].setMatrixAt(i, M); } S.alt[m].instanceMatrix.needsUpdate = true; });
+      S.parts.path.alpha = p.path; S.parts.alt.alpha = p.path * (1 - e) * p.ants;
+      /* 螞蟻：前 16 隻走主路徑，其餘走淘汰中的路徑 */
+      for (let a = 0; a < NA; a++) {
+        const main = a < 16, c = main ? cv : acv[a % 2], u = ((main ? a / 16 : a / 10 + .03) + S.t * .018) % 1, q = c.getPointAt(u), tg = c.getTangentAt(u);
+        const off = (1 - e) * .8 * Math.sin(S.t * 2.4 + a * 1.7), x = q.x - tg.y * off, y = q.y + tg.x * off, z = zAt(x, y) + .3;
+        M.makeTranslation(x, y, z); S.antM.setMatrixAt(a, M); S.ap[a] = [x, y, z];
+      }
+      S.antM.instanceMatrix.needsUpdate = true; S.parts.ants.alpha = p.ants;
+      /* 噴槍沿路徑移動 */
+      if (p.noz > .02) S.tn += dt;
+      const nq = cv.getPointAt((S.tn / LAP) % 1), nz = zAt(nq.x, nq.y) + 2.25;
+      S.nz = [nq.x, nq.y, nz]; S.parts.noz.spin.position.set(nq.x, nq.y, nz); S.parts.noz.alpha = p.noz;
+    },
+    labels: {
+      flat: lab('surf', S => [...flatXY, S.zAt(...flatXY)], '平坦區', '坡度低，潤滑需求低', 40, -60),
+      wall: lab('surf', S => [...wallXY, S.zAt(...wallXY)], '高坡度區', '模壁、轉角：潤滑需求高', -60, -50, true),
+      low: lab('surf', S => [...wallXY, S.zAt(...wallXY)], '高度圖的低谷', '高坡度 → 低高度 → 高需求', -60, -50, true),
+      cav: lab('surf', S => [...cavXY, S.zAt(...cavXY)], '模穴底部', '坡度低', 50, 70),
+      path: lab('path', S => { const [x, y] = S.curPts[30]; return [x, y, S.zAt(x, y) + .2]; }, 'ACO 噴塗路徑', '費洛蒙累積處＝螞蟻常走的路', 50, -60, true),
+      ant: lab('ants', S => S.ap[3] || [0, 0, 0], '螞蟻（候選路徑）', '依費洛蒙與啟發值選下一個節點', -50, 70),
+      noz: lab('noz', S => [S.nz[0], S.nz[1], S.nz[2] + .6], '噴槍', '沿路徑噴塗脫模劑', 60, -50, true),
+      cov: lab('surf', S => { const [x, y] = CONV[12]; return [x, y, S.zAt(x, y)]; }, '噴塗覆蓋 T(x, y)', '紅＝低、綠＝中、藍＝高', -40, 70),
+    },
+  };
+};
+
+/* =====================================================================
+   版面小工具與資料（數字皆取自原文內文與表 2；推導值依 work/ijamt2025/summary/calc.py 計算）
+   ===================================================================== */
+const SPRAY_CAM = { cam: [17, -25, 23], tgt: [.3, -.8, -1.3] };
+const PARAM_MOLD = '<div>3D 為示意：模穴形狀參考原文的汽車零件模具簡化（圓頭＋桿身＋斜支管），尺寸、深度與網格皆未依比例。坡度色：藍＝平坦、紅＝陡；高度圖：黃＝高、藍＝低。</div>';
+const STAGE = it => it < .25 ? 0 : it < .75 ? 1 : 2;
+const COVSET = { sl: 1, hm: 0, path: .6, it: 1, noz: 1, cov: 1, pw: 1 };
+/* 原文 §3 的流程（自行整理的示意流程，不是原文圖） */
+const FLOW = [
+  ['STEP 1', '坡度圖 → 高度圖', 'Siemens NX 坡度分析，找出需要多噴的區域'],
+  ['STEP 2', 'ACO 規劃路徑', '螞蟻在高度圖上選路，產生噴塗路徑'],
+  ['STEP 3', '噴塗模擬', 'FANUC 機器人介面產生噴塗厚度圖'],
+  ['STEP 4', '路徑評分', '坡度加權覆蓋率 D，換算成損失 L'],
+  ['STEP 5', 'BO 選下一組參數', 'GP 預測損失與不確定性，以 EI 挑參數'],
+];
+const FLOW_S = [0, 1, 2, 2, 3];
+const flowRow = () => `<style>.arr{align-self:center;font-size:30px;color:var(--accent);font-weight:900}</style><div class="row" style="gap:8px;align-items:stretch">${FLOW.map((f, i) => `${i ? `<div class="arr" data-s="${FLOW_S[i]}">→</div>` : ''}<div class="card" data-s="${FLOW_S[i]}" data-on="${FLOW_S[i]}" style="flex:1"><div class="n">${f[0]}</div><b>${f[1]}</b><span>${f[2]}</span></div>`).join('')}</div>`;
+/* 表 2：坡度圖解析度與系統表現（%）；像素數＝寬×高 */
+const RES = [['55 × 65', 3575, 83, 84, 83], ['156 × 166', 25896, 94, 93, 95], ['256 × 266', 68096, 75, 77, 75]];
+const RESC = [['Precision', '#3a74c4'], ['Recall', '#e08a1e'], ['AP', '#5fb03a']];
+const resBars = s => `<style>.rg{border-left:4px solid transparent;padding:2px 0 2px 14px;transition:background .35s,border-color .35s}.rg.on{border-left-color:var(--accent);background:linear-gradient(90deg,var(--acc2),rgba(253,236,220,0))}</style><div class="col" style="gap:10px;flex:none">${RES.map((r, g) => `<div class="rg" data-s="${s}" ${g === 1 ? `data-on="${s}-9"` : ''}>
+  <div style="font-size:20px;font-weight:700;line-height:1.35;margin-bottom:3px">${r[0]}　<span style="font-size:15px;color:var(--muted);font-weight:400">${r[1].toLocaleString()} 像素</span></div>
+  <div class="bars" style="gap:4px">${RESC.map(([n, c], m) => `<div class="bar" style="grid-template-columns:100px 1fr 44px;font-size:16px;line-height:1.2"><span>${n}</span><i data-w="${s}:${r[2 + m]}%" style="background:${c};height:17px"></i><span class="v" style="font-size:17px">${r[2 + m]}</span></div>`).join('')}</div></div>`).join('')}</div>`;
+/* §4.3、§4.5 的損失區間條（座標由 calc.py 算出） */
+const LOSS_SVG = '<svg viewBox="0 0 700 356" style="width:100%;height:auto;display:block;font-family:inherit"><line x1="210.0" y1="18" x2="210.0" y2="300" stroke="#dbe4df" stroke-width="1"/><text x="210.0" y="324" text-anchor="middle" font-size="16" fill="#5f707a" font-family="JetBrains Mono,Consolas,monospace">0.0</text><line x1="275.7" y1="18" x2="275.7" y2="300" stroke="#dbe4df" stroke-width="1"/><text x="275.7" y="324" text-anchor="middle" font-size="16" fill="#5f707a" font-family="JetBrains Mono,Consolas,monospace">0.1</text><line x1="341.4" y1="18" x2="341.4" y2="300" stroke="#dbe4df" stroke-width="1"/><text x="341.4" y="324" text-anchor="middle" font-size="16" fill="#5f707a" font-family="JetBrains Mono,Consolas,monospace">0.2</text><line x1="407.1" y1="18" x2="407.1" y2="300" stroke="#dbe4df" stroke-width="1"/><text x="407.1" y="324" text-anchor="middle" font-size="16" fill="#5f707a" font-family="JetBrains Mono,Consolas,monospace">0.3</text><line x1="472.9" y1="18" x2="472.9" y2="300" stroke="#dbe4df" stroke-width="1"/><text x="472.9" y="324" text-anchor="middle" font-size="16" fill="#5f707a" font-family="JetBrains Mono,Consolas,monospace">0.4</text><line x1="538.6" y1="18" x2="538.6" y2="300" stroke="#dbe4df" stroke-width="1"/><text x="538.6" y="324" text-anchor="middle" font-size="16" fill="#5f707a" font-family="JetBrains Mono,Consolas,monospace">0.5</text><line x1="604.3" y1="18" x2="604.3" y2="300" stroke="#dbe4df" stroke-width="1"/><text x="604.3" y="324" text-anchor="middle" font-size="16" fill="#5f707a" font-family="JetBrains Mono,Consolas,monospace">0.6</text><line x1="670.0" y1="18" x2="670.0" y2="300" stroke="#dbe4df" stroke-width="1"/><text x="670.0" y="324" text-anchor="middle" font-size="16" fill="#5f707a" font-family="JetBrains Mono,Consolas,monospace">0.7</text><line x1="210" y1="300" x2="670" y2="300" stroke="#8fa6b8" stroke-width="1.5"/><text x="0" y="46" font-size="19" font-weight="700" fill="#1c2a33">(a) 第 1–10 次</text><text x="0" y="68" font-size="15" fill="#5f707a">分散探索</text><rect x="538.6" y="34" width="65.7" height="28" rx="5" fill="#86aacb"/><text x="528.6" y="54" text-anchor="end" font-size="18" font-weight="700" fill="#86aacb" font-family="JetBrains Mono,Consolas,monospace">0.5–0.6</text><text x="0" y="116" font-size="19" font-weight="700" fill="#1c2a33">(b) 第 10–25 次</text><text x="0" y="138" font-size="15" fill="#5f707a">聚焦高坡度</text><rect x="341.4" y="104" width="65.7" height="28" rx="5" fill="#2d5f8f"/><text x="331.4" y="124" text-anchor="end" font-size="18" font-weight="700" fill="#2d5f8f" font-family="JetBrains Mono,Consolas,monospace">0.2–0.3</text><text x="0" y="186" font-size="19" font-weight="700" fill="#1c2a33">(c) 第 32 次之後</text><text x="0" y="208" font-size="15" fill="#5f707a">穩定收斂</text><line x1="210" y1="188" x2="249.4" y2="188" stroke="#e07b24" stroke-width="3" stroke-dasharray="4 4"/><circle cx="249.4" cy="188" r="10" fill="#e07b24"/><text x="267.4" y="194" font-size="18" font-weight="700" fill="#e07b24" font-family="JetBrains Mono,Consolas,monospace">約 0.06</text><text x="0" y="256" font-size="19" font-weight="700" fill="#1c2a33">另一副模具</text><text x="0" y="278" font-size="15" fill="#5f707a">延伸測試（模擬）</text><line x1="210" y1="258" x2="262.6" y2="258" stroke="#7d8790" stroke-width="3" stroke-dasharray="4 4"/><circle cx="262.6" cy="258" r="10" fill="#7d8790"/><text x="280.6" y="264" font-size="18" font-weight="700" fill="#7d8790" font-family="JetBrains Mono,Consolas,monospace">約 0.08</text><text x="440" y="348" text-anchor="middle" font-size="15" fill="#5f707a">損失 L（越低越好）</text></svg>';
+const DOI = '10.1007/s00170-025-16162-x';
+
+const DECK = {
+  title: '貝氏最佳化＋蟻群演算法之自動噴塗路徑規劃（示意摘要版）',
+  stations: ['封面', '研究問題', '方法', '貝氏調參', '結果', '結論'],
+  slides: [
+
+/* ---------- 1 封面 ---------- */
+{ kind: 'cover', scene: 'spray', st: 0, noTag: true,
+  content: `<div class="cv"><div class="cv-k">INT J ADV MANUF TECHNOL · 2025</div>
+  <h1 style="font-size:50px;margin-top:16px">鍛造脫模劑<br><em>自動噴塗路徑規劃</em><br>貝氏最佳化 × 蟻群演算法</h1>
+  <div class="s" style="font-size:19px;line-height:1.5;margin-top:18px">Automated spray path planning based on Bayesian optimization and ant colony optimization</div>
+  <div style="font-size:17px;color:#4c5b64;margin-top:8px;line-height:1.5"><i>The International Journal of Advanced Manufacturing Technology</i><br>Vol. 139 (11–12), pp. 5491–5509, 2025</div>
+  <div class="a" style="font-size:19px;margin-top:20px">Ta-Jen Peng · Peng-Jen Chen（陳鵬仁）* · Ting-Lun Su · Chung-Chieh Lin<br>國立勤益科技大學 智慧自動化工程系<span style="font-size:16px;color:var(--muted)">　* 通訊作者</span></div>
+  <div style="margin-top:18px;font-size:16px;line-height:1.6;color:var(--muted)"><span class="chip a" style="font-size:17px;line-height:1.5;margin-top:0;color:#a84e0e;vertical-align:middle">示意摘要版</span><span style="vertical-align:middle">圖表依原文數據重繪，3D 模型為示意</span></div>
+  <div class="howto" style="margin-top:22px"><span><b>點擊 / →</b>下一步</span><span><b>←</b>上一步</span><span><b>↑ ↓</b>換頁</span><span><b>F</b>全螢幕</span><span><b>拖曳</b>旋轉 3D</span></div></div>`,
+  steps: [
+    { say: '這篇研究用蟻群演算法規劃鍛造模具的脫模劑噴塗路徑，再用貝氏最佳化自動調整演算法參數。', set: { sl: .35, path: 1, it: 1, noz: 1, cov: 0 }, cam: [16, -23, 21], tgt: [.4, -.4, -1.4], spin: true },
+    { say: '噴槍沿著收斂後的路徑走，覆蓋集中在模壁這些高坡度區；接下來是這篇論文的精簡摘要。', set: { sl: .35, path: 1, it: 1, noz: 1, cov: 1 } },
+  ] },
+
+/* ---------- 2 研究問題 ---------- */
+{ st: 1, kick: '01 研究問題', title: '固定噴塗路徑跟不上多變模具，而 ACO 參數又難調',
+  content: `<div class="row grow" style="gap:44px">
+  <div class="col" style="flex:1;gap:22px;justify-content:center">
+    ${pt(0, '潤滑噴塗決定鍛件品質', '熱鍛時，潤滑條件會改變摩擦、模具壽命與工件品質；噴塗路徑決定脫模劑實際落在模面的哪裡', '0')}
+    ${pt(1, '固定路徑的瓶頸', '少樣生產時效率穩定，但模具幾何一換就容易噴不夠或噴太多，多品種、頻繁換線時更明顯', '1')}
+    <div class="h2c" data-s="1"><div><i class="g">人工噴塗</i>依賴人員經驗，易浪費或漏噴</div><div><i class="b">固定路徑</i>穩定，但不會隨模具調整</div><div class="gr"><i class="gr">動態路徑</i>依模具坡度自動規劃（本研究）</div></div>
+  </div>
+  <div class="col" style="flex:1;gap:22px;justify-content:center">
+    <div class="pt pain" data-s="2" data-on="2"><b>ACO 參數彼此牽動</b><span>蒸發率、搜尋範圍、啟發值權重設得不好，路徑會不穩或卡在局部最佳，高坡度區反而覆蓋不足</span></div>
+    <div class="pt pain" data-s="3" data-on="3"><b>傳統調參代價高</b><span>每組參數都要完整跑一次 ACO 與噴塗模擬；網格搜尋太耗運算，隨機搜尋又缺乏系統性</span></div>
+    <div class="card on" data-s="4"><div class="n">研究目標</div><b>把模面坡度放進 ACO，再用貝氏最佳化自動調參</b><span>需要潤滑的高坡度區噴足、平坦區少噴，並能隨模具更換自動調整</span></div>
+  </div></div>`,
+  steps: [
+    { say: '熱鍛時的潤滑條件，直接影響摩擦、模具壽命與工件品質，而噴塗路徑決定脫模劑噴在哪裡。' },
+    { say: '固定路徑在少樣生產時很穩定，但一換模具，就容易噴不夠或噴太多。' },
+    { say: '我們想用蟻群演算法動態規劃路徑，但它的參數彼此牽動，設不好路徑就不穩定。' },
+    { say: '用網格或隨機搜尋來調參，每試一組都要完整跑一次模擬，代價很高。' },
+    { say: '所以我們把模面坡度放進蟻群演算法，再用貝氏最佳化自動調整參數。' },
+  ] },
+
+/* ---------- 3 實驗平台與缺陷 ---------- */
+{ st: 1, kick: '01 研究問題', title: '實驗平台：1000 噸鍛造機、FANUC 手臂與自製雙噴嘴噴槍',
+  content: `<div class="row grow" style="gap:40px">
+  <div class="col" style="flex:1.1;gap:12px">
+    <table class="tb tight" data-s="0" style="font-size:20px">
+      <tr><th style="width:130px">項目</th><th>設定</th></tr>
+      <tr><td>鍛造機</td><td>FP-1000G 高速鍛造機，1000 噸級，可即時監測溫度與壓力</td></tr>
+      <tr><td>機器手臂</td><td>FANUC M20-iA，加裝隔熱套以耐高溫</td></tr>
+      <tr data-on="1"><td>噴槍</td><td>自行開發：兩個電磁閥控制水與潤滑劑；雙噴嘴垂直地面、上下同時噴</td></tr>
+      <tr><td>模具</td><td>汽車零件熱鍛模，火炬加熱維持約 150 °C</td></tr>
+      <tr><td>工件</td><td>6061 鋁合金棒，爐內預熱至 450 °C</td></tr>
+      <tr data-on="1"><td>潤滑劑</td><td>水：石墨系潤滑劑 = 60 : 1</td></tr>
+      <tr><td>模擬</td><td>FANUC ROBOTGUIDE 虛擬產線，先產生潤滑覆蓋圖再上實機</td></tr>
+    </table>
+    <div class="note" data-s="0">依原文 §2.1 整理</div>
+  </div>
+  <div class="col" style="flex:.9;gap:14px">
+    <div class="card pain" data-s="2" data-on="2"><div class="n">(a) 噴太少 → 黏模</div><b>摩擦大增，工件卡在模具裡</b><span>可能要破壞性脫模，連模具一起受損</span></div>
+    <div class="card pain" data-s="2" data-on="2"><div class="n">(b) 噴不均 → 鋁料流不滿</div><b>高坡度、轉折處缺角或局部缺陷</b></div>
+    <div class="card pain" data-s="3" data-on="3"><div class="n">(c) 噴太多 → 表面凹坑</div><b>石墨在高溫高壓下堆積、碳化</b></div>
+    <div class="warn" data-s="3">覆蓋<b>不足</b>與<b>過量</b>都會造成缺陷：路徑要讓該噴的地方噴夠、不需要的地方少噴。</div>
+  </div></div>`,
+  steps: [
+    { say: '實驗在 1000 噸級的 FP-1000G 高速鍛造機上進行，噴塗由加了隔熱套的 FANUC 手臂執行。' },
+    { say: '噴槍是我們自行開發的雙噴嘴；模具約 150 °C，鋁棒預熱到 450 °C，潤滑劑以 60 比 1 調配。' },
+    { say: '潤滑不當會造成缺陷：噴太少會黏模，噴不均會讓鋁料流不滿、出現缺角。' },
+    { say: '噴太多則會讓石墨碳化、形成凹坑，所以重點是把潤滑劑噴在真正需要的地方。' },
+  ] },
+
+/* ---------- 4 閉迴路架構 ---------- */
+{ st: 2, kick: '02 方法', title: '閉迴路架構：坡度圖導引 ACO 規劃路徑，BO 回頭調整參數',
+  content: `<div class="col grow" style="gap:24px;justify-content:center">
+  ${flowRow()}
+  <div data-s="4" style="display:flex;align-items:center;gap:18px;border:2px dashed var(--accent);border-radius:12px;padding:14px 22px;background:#fffaf5">
+    <div style="font-family:var(--mono);font-size:15px;color:var(--accent);font-weight:700;letter-spacing:.08em;white-space:nowrap">STEP 6</div>
+    <div style="font-size:22px;line-height:1.5"><b>收斂判斷：</b>損失改善還沒穩定 → 回到 STEP 2，用新參數重新規劃；穩定 → 停止搜尋，輸出路徑與參數</div>
+  </div>
+  <div class="row" style="gap:44px">
+    ${pt(4, 'ACO 的角色', '在給定參數下，依坡度資訊規劃一條噴塗路徑')}
+    ${pt(4, 'BO 的角色', '在有限次數的昂貴評估內，找出讓損失最低的 ACO 參數')}
+  </div>
+  <div class="lead" data-s="4" style="font-size:25px">坡度資訊<em>導引路徑</em>、貝氏最佳化<em>調整參數</em>，兩者形成閉迴路</div>
+  <div class="note" data-s="4">依原文 §3 的流程說明整理（示意流程）</div>
+  </div>`,
+  steps: [
+    { say: '整個方法是一個閉迴路。第一步，我們用 Siemens NX 的坡度分析把模面變成坡度圖，再轉成高度圖。' },
+    { say: '第二步，蟻群演算法在高度圖上規劃噴塗路徑。' },
+    { say: '第三、四步，路徑經機器人模擬產生厚度圖，再用坡度加權的覆蓋率算出損失。' },
+    { say: '第五步，貝氏最佳化依目前的觀測結果，挑出下一組最有希望的蟻群參數。' },
+    { say: '損失改善還沒穩定就回到第二步；穩定之後停止搜尋，得到路徑與參數。' },
+  ] },
+
+/* ---------- 5 坡度 → 高度圖 → ACO（spray） ---------- */
+{ st: 2, kick: '02 方法', title: '坡度轉成高度圖，引導螞蟻走向高需求區', scene: 'spray',
+  ro: [{ l: '目前顯示', f: S => S.target.path > .5 ? ['分散探索', '逐步聚焦', '收斂'][STAGE(S.target.it)] : S.target.hm > .5 ? '3D 高度圖' : '坡度圖', u: '', hi: true }, { l: 'β（啟發值權重）', f: () => '2', u: '' }, { l: 'α（費洛蒙權重）', f: () => '由 BO 決定', u: '' }],
+  param: PARAM_MOLD,
+  content: `${pt(0, '坡度圖', 'Siemens NX 算出每個格點的坡度（法向量與垂直軸的夾角）', '0')}
+  ${pt(1, '反轉成 3D 高度圖', '坡度先正規化到 0–1 再反轉：坡度越高，高度越低', '1')}
+  ${pt(2, '坡度導向的啟發值', '', '2')}
+  <div class="eq" data-s="2" style="font-size:26px">η<sub>ij</sub> = 1 ／ h<sub>ij</sub>　(4)<small>高度越低（坡度越高、越需要潤滑）→ 啟發值越大 → 螞蟻越常選</small></div>
+  ${pt(3, '費洛蒙正回饋收斂', '螞蟻依費洛蒙 τ 與啟發值 η 選下一個節點（β = 2，α 交給 BO）；好路徑累積費洛蒙、差路徑蒸發', '3-4')}`,
+  steps: [
+    { say: '這是示意的模具表面，顏色代表坡度：模壁和轉角坡度高，最需要潤滑。', set: { sl: 1, hm: 0, path: 0, it: 0, ants: 0 }, ...SPRAY_CAM, lab: ['wall', 'flat'] },
+    { say: '我們把坡度正規化後反轉成高度：坡度越高、高度越低，模壁變成高度圖上的低谷。', set: { sl: 1, hm: 1, path: 0, ants: 0 }, lab: ['low', 'flat'] },
+    { say: '啟發值取高度的倒數，所以越低的地方越容易被螞蟻選中。', set: { sl: 0, hm: 1, path: 1, it: 0, ants: 1 }, lab: ['ant', 'low'] },
+    { say: '費洛蒙在好路徑上累積、在差路徑上蒸發，路徑開始往模壁集中。', set: { sl: 0, hm: 1, path: 1, it: .5, ants: 1 }, lab: ['ant'] },
+    { say: '最後蟻群收斂到沿模壁與轉折的路徑，也就是潤滑需求最高的地方。', set: { sl: 0, hm: 1, path: 1, it: 1, ants: 1 }, lab: ['path'] },
+  ] },
+
+/* ---------- 6 路徑評分（spray） ---------- */
+{ st: 2, kick: '02 方法', title: '路徑評分：坡度加權覆蓋率 D 與損失 L', scene: 'spray',
+  param: `<div class="lg" style="margin-bottom:6px"><span><i style="background:#e0321e"></i>低覆蓋</span><span><i style="background:#2fbf3a"></i>中覆蓋</span><span><i style="background:#1f3fd6"></i>高覆蓋</span><span><i style="background:#3a3f44"></i>未噴到</span></div><div>3D 為示意：噴幅、噴槍高度與速度未依比例；只畫單一噴嘴（實際為上下雙噴嘴）。</div>`,
+  content: `${pt(0, '坡度分數 S(x, y)', '坡度越高分數越高，代表該處潤滑需求的優先順序', '0')}
+  ${pt(1, '噴塗覆蓋 T(x, y)', '路徑交給模擬軟體產生厚度圖：有噴到記 1、沒噴到記 0', '1')}
+  <div class="eq" data-s="2" style="font-size:25px">D = Σ<sub>x,y</sub> S(x, y)·T(x, y) ／ Σ<sub>x,y</sub> S(x, y) × 100　(5)<small>高需求區覆蓋越完整，D 越接近 100</small></div>
+  <div class="eq" data-s="3" style="font-size:27px">L = 1 − D ／ 100　(6)<small>貝氏最佳化要最小化的目標；全部覆蓋時 L ≈ 0</small></div>
+  <div class="warn" data-s="4">T 只記有沒有噴到（0／1），膜厚與過量噴塗不在計分內。</div>`,
+  steps: [
+    { say: '評分先看坡度：坡度越高的位置分數越高，代表越需要潤滑。', set: { sl: 1, hm: 0, path: 0, it: 1, ants: 0, noz: 0, cov: 0, pw: 0 }, ...SPRAY_CAM, lab: ['wall'] },
+    { say: '再把路徑交給模擬軟體得到厚度圖，有噴到記 1，沒噴到記 0。', set: COVSET, lab: ['noz', 'cov'] },
+    { say: '路徑分數 D 是被噴到位置的坡度分數總和，除以全部坡度分數，再乘 100。', set: COVSET, lab: ['cov'] },
+    { say: '損失 L 等於 1 減 D 除以 100，這就是貝氏最佳化要壓低的目標。', set: COVSET, lab: ['noz'] },
+    { say: '要注意，覆蓋只記有或沒有，不計膜厚，所以噴太多不會直接反映在分數上。', set: COVSET, lab: [] },
+  ] },
+
+/* ---------- 7 貝氏最佳化調參 ---------- */
+{ st: 3, kick: '03 貝氏調參', title: '貝氏最佳化自動調 α、ρ、s：搜尋步長 s 影響最大，建議 s ≈ 1.0',
+  content: `<div class="row grow" style="gap:40px">
+  <div class="col" style="flex:1;gap:18px;justify-content:center">
+    ${pt(0, '把「ACO＋模擬＋評分」當成黑箱', '參數 x = (α, ρ, s) 進去、損失 L(x) 出來；沒有解析式也沒有梯度，每評估一次都要跑完整個 ACO 與噴塗模擬', '0')}
+    <table class="tb tight" data-s="1" style="font-size:21px">
+      <tr><th>參數</th><th>意義</th><th>搜尋區間</th></tr>
+      <tr><td class="n">α</td><td>費洛蒙強度</td><td class="n">[0.1, 1]</td></tr>
+      <tr><td class="n">ρ</td><td>費洛蒙蒸發率</td><td class="n">[0.1, 1]</td></tr>
+      <tr data-on="3-4"><td class="n">s</td><td>螞蟻最大搜尋步長</td><td class="n">[1, 5]</td></tr>
+    </table>
+    ${pt(2, 'GP 代理模型＋EI 選點', '高斯過程同時估計損失與不確定性；Expected Improvement 挑「預測損失低」或「還很不確定」的參數組，試完更新 GP，直到損失收斂', '2')}
+  </div>
+  <div class="col" style="flex:1;gap:18px;justify-content:center">
+    ${pt(3, 's 的影響遠大於 α、ρ', '以 permutation importance 逐一打亂參數、觀察誤差變化；後續分析聚焦 s，α、ρ 仍一起最佳化', '3')}
+    <div class="cards" data-s="4" style="grid-template-columns:repeat(3,1fr);gap:12px">
+      <div class="card"><div class="n">損失後驗</div><span>s ≈ 1.0 時最低，信賴區間也最窄</span></div>
+      <div class="card"><div class="n">成本後驗</div><span>平均執行時間在 s ≈ 1.0 最短；s 約 2–3 時變大且波動</span></div>
+      <div class="card"><div class="n">EI-PUC</div><span>每單位成本的期望改善在 s ≈ 1.0 出現尖峰</span></div>
+    </div>
+    <div class="lead" data-s="4" style="font-size:25px">三項指標一致：建議優先設定 <em>s ≈ 1.0</em></div>
+    <div class="note" data-s="4">依原文 §3.6、§4.1–4.2 整理；重要度與後驗曲線原文以圖呈現、未列數值，此處不重繪。</div>
+  </div></div>`,
+  steps: [
+    { say: '我們把選參數、產生路徑、模擬到算損失的整個流程，當成一個沒有梯度、評估很貴的黑箱。' },
+    { say: '要調的是三個參數：費洛蒙強度 α、蒸發率 ρ，以及螞蟻的最大搜尋步長 s。' },
+    { say: '貝氏最佳化用高斯過程當代理模型，再用 Expected Improvement 挑下一組值得試的參數。' },
+    { say: '重要度分析顯示，最大搜尋步長 s 的影響明顯大於另外兩個參數。' },
+    { say: '對 s 分析損失、成本與每單位成本的改善，三者都指向 s 約 1.0，所以我們建議以此為優先設定。' },
+  ] },
+
+/* ---------- 8 路徑演化三階段（spray） ---------- */
+{ st: 4, kick: '04 結果', title: '路徑演化：分散探索 → 聚焦高坡度 → 收斂', scene: 'spray',
+  ro: [
+    { l: 'BO 迭代階段', f: S => ['約第 1–10 次', '第 10–25 次', '第 32 次之後'][STAGE(S.target.it)], u: '' },
+    { l: '損失 L（原文）', f: S => ['0.5–0.6', '0.2–0.3', '約 0.06'][STAGE(S.target.it)], u: '', hi: true },
+    { l: '搜尋範圍', f: S => ['較大', '約 1–2', '持續微調'][STAGE(S.target.it)], u: '' },
+  ],
+  param: '<div>3D 為示意：路徑由分散漸變為沿模壁，只呈現收斂趨勢，不是原文的實際路徑；節點與螞蟻數量未依原文。</div>',
+  content: `${pt(0, '(a) 分散探索（約第 1–10 次）', '搜尋範圍大、蒸發率低，路徑幾乎鋪滿整個模面，高坡度與轉角沒有特別加強；損失約 0.5–0.6、起伏大', '0')}
+  ${pt(1, '(b) 聚焦高坡度（第 10–25 次）', '依 EI 建議把搜尋範圍縮到約 1–2 並調整費洛蒙強度，邊緣、凹陷與急轉處被反覆走訪；損失多在 0.2–0.3', '1')}
+  ${pt(2, '(c) 穩定收斂（第 32 次之後）', '出現數條細節略異、效果相近的近似最佳路徑，集中在高坡度與轉折、平坦區最少；偶有參數突變也能在幾次迭代內回穩', '2')}
+  <div class="note" data-s="2">階段劃分、搜尋範圍與損失範圍依原文 §4.3；收斂損失約 0.06 為論文報告值。</div>`,
+  steps: [
+    { say: '貝氏最佳化的初期，搜尋範圍大，螞蟻的路徑分散在整個模面，損失還在 0.5 到 0.6。', set: { sl: 1, hm: 0, path: 1, it: 0, ants: 1, noz: 0, cov: 0, pw: 1 }, ...SPRAY_CAM, lab: ['ant', 'flat'] },
+    { say: '第 10 到 25 次，搜尋範圍縮到 1 到 2，路徑開始集中到高坡度區，損失降到 0.2 到 0.3。', set: { sl: 1, path: 1, it: .5, ants: 1, pw: 1 }, lab: ['ant', 'wall'] },
+    { say: '第 32 次之後進入穩定收斂，路徑沿著模壁和轉折走，論文報告的損失約 0.06。', set: { sl: 1, path: 1, it: 1, ants: 1, pw: 1 }, lab: ['path', 'wall'] },
+  ] },
+
+/* ---------- 9 損失與解析度 ---------- */
+{ st: 4, kick: '04 結果', title: '損失由 0.5–0.6 降到約 0.06；坡度圖以中等解析度 156 × 166 最佳',
+  content: `<div class="row grow" style="gap:48px">
+  <div class="col" style="flex:1;gap:10px">
+    <div class="lead" data-s="0" style="font-size:22px">各階段的損失 L</div>
+    <div data-s="0">${LOSS_SVG}</div>
+    <div class="note" data-s="0">依原文 §4.3、§4.5 數據重繪：只畫原文寫出的範圍與數值，不是逐次迭代曲線；約 0.06、約 0.08 為論文報告值。</div>
+  </div>
+  <div class="col" style="flex:1;gap:10px">
+    <div class="lead" data-s="1" style="font-size:22px">坡度圖輸入解析度與系統表現（%）</div>
+    ${resBars(1)}
+    <div class="note" data-s="1">依原文表 2 數據重繪；長條滿格為 100%，像素數＝寬 × 高。</div>
+    ${pt(2, '中等解析度最平衡', '太粗分不出細部需求；太細則像素暴增、決策分散，反而易過噴', '2')}
+  </div></div>`,
+  steps: [
+    { say: '左圖整理原文報告的損失：初期 0.5 到 0.6，中期 0.2 到 0.3，收斂後約 0.06；換一副模具約 0.08。' },
+    { say: '我們也比較了坡度圖的解析度，中等的 156 乘 166 三項指標都最高，Precision 94、Recall 93、AP 95。' },
+    { say: '解析度太低抓不到細節，太高又讓決策分散、容易過噴，所以中等解析度最好。' },
+  ] },
+
+/* ---------- 10 產線驗證 ---------- */
+{ st: 4, kick: '04 結果', title: '產線驗證 6 個月、約 35 萬件：不良率約 725 → 35 PPM',
+  content: `<div class="row grow" style="gap:44px">
+  <div class="col" style="flex:1.05;gap:24px;justify-content:center">
+    <style>.stats.lg .big{font-size:52px}.stats.lg div{font-size:19px}</style><div class="stats lg" data-s="0">
+      <div><span class="big">6 個月</span>實際產線驗證</div>
+      <div><span class="big">35 萬</span>約 350,000 件 6061 鋁合金鍛件</div>
+      <div data-s="2"><span class="big">95.2%</span>不良率降幅（依原文數值計算）</div>
+    </div>
+    <div class="lead" data-s="1" style="font-size:23px">鍛件不良率（PPM）</div>
+    <div class="bars" data-s="1" style="gap:14px">
+      <div class="bar" style="grid-template-columns:110px 1fr 100px"><span>導入前</span><i data-w="1:100%" style="background:#9fb6c9;height:40px"></i><span class="v">≈ 725</span></div>
+      <div class="bar on" style="grid-template-columns:110px 1fr 100px"><span>導入後</span><i data-w="1:4.83%" style="height:40px"></i><span class="v">≈ 35</span></div>
+    </div>
+    <div class="note" data-s="1">依原文 §4.5 數據重繪；降幅 = (725 − 35) ／ 725 ≈ 95.2%</div>
+  </div>
+  <div class="col" style="flex:.95;gap:20px;justify-content:center">
+    ${pt(2, '改善來源', '路徑鎖定高坡度與複雜區域，潤滑更均勻；金屬流動不良與表面缺陷減少，重工與報廢下降', '2')}
+    ${pt(3, '換模具也穩定', '以不同幾何、不同複雜度的模具延伸測試，損失穩定在約 0.08（模擬覆蓋評估）', '3')}
+    <div class="warn" data-s="3">產線數據是導入前後比較：原文未說明 725 PPM 基準的統計期間與件數，也沒有同期對照組；延伸測試只有模擬損失，未報告實際不良率。</div>
+  </div></div>`,
+  steps: [
+    { say: '我們在實際產線做了 6 個月的驗證，總共生產約 35 萬件 6061 鋁鍛件。' },
+    { say: '鍛件不良率從約 725 PPM 降到約 35 PPM。' },
+    { say: '換算下來不良率降低約 95%，主要來自路徑鎖定高坡度區，潤滑更均勻。' },
+    { say: '換不同幾何的模具，損失也穩定在約 0.08；不過這部分只有模擬結果。' },
+  ] },
+
+/* ---------- 11 結論與限制 ---------- */
+{ st: 5, kick: '05 結論', title: '結論：坡度導向 ACO＋BO，讓噴塗路徑自己找到該噴的地方',
+  content: `<div class="row grow" style="gap:44px">
+  <div class="col" style="flex:1.1;gap:16px">
+    <div class="lead" data-s="0">主要發現</div>
+    ${pt(0, '坡度 → 高度圖 → ACO', '模面坡度轉成 3D 高度圖並放進啟發值，路徑優先走向需要潤滑的高坡度區')}
+    ${pt(1, '貝氏最佳化自動調參', '以 GP＋EI 調整 α、ρ、s，取代試誤；s 是主導參數，建議 s ≈ 1.0')}
+    ${pt(2, '損失明顯下降', '由 0.5–0.6 降到約 0.06（論文報告值）；另一副模具約 0.08；坡度圖以 156 × 166 最佳')}
+    ${pt(3, '產線效益', '6 個月、約 35 萬件：不良率約 725 → 35 PPM，適合多品種、混線生產')}
+  </div>
+  <div class="col" style="flex:.9;gap:14px">
+    <div class="lead" data-s="4">適用範圍與限制</div>
+    <div class="warn" data-s="4" style="line-height:1.7">• 評分 D 只看有沒有噴到（0／1），不含膜厚，過量噴塗不會直接扣分<br>• 原文未列出 GP 核函數、螞蟻數量等實作設定，不易直接重現<br>• Precision、Recall、AP 在噴塗評估中的計算方式未說明<br>• 產線結果為導入前後比較，沒有同期對照組<br>• 只驗證 6061 鋁合金與原文的模具、製程條件；用到其他材料或模溫屬外插</div>
+  </div></div>`,
+  steps: [
+    { say: '第一，我們把坡度轉成高度圖放進蟻群演算法，讓路徑優先走向需要潤滑的地方。' },
+    { say: '第二，貝氏最佳化自動調參，其中最大搜尋步長 s 最關鍵，建議設在 1.0 左右。' },
+    { say: '第三，損失從 0.5 到 0.6 降到約 0.06，換模具也維持在約 0.08。' },
+    { say: '第四，6 個月的產線驗證中，不良率從約 725 PPM 降到約 35 PPM。' },
+    { say: '解讀時也要注意：評分不含膜厚、部分實作設定未公開，產線結果是導入前後比較。' },
+  ] },
+
+/* ---------- 12 原文與引用 ---------- */
+{ st: 5, kick: '05 結論 · 原文與引用', title: '完整圖表、推導與討論，請見期刊原文',
+  content: `<div class="col grow" style="gap:22px;max-width:1340px">
+    <div class="lead" data-s="0">原文書目</div>
+    <div data-s="0" style="font-size:23px;line-height:1.65;background:#fff;border:1px solid var(--line);border-left:5px solid var(--accent);border-radius:10px;padding:18px 26px">
+      Peng T-J, Chen P-J*, Su T-L, Lin C-C (2025) Automated spray path planning based on Bayesian optimization and ant colony optimization. <i>The International Journal of Advanced Manufacturing Technology</i> 139(11–12):5491–5509.<br>
+      DOI：<a href="https://doi.org/${DOI}" target="_blank" style="color:var(--blue);font-family:var(--mono)">https://doi.org/${DOI}</a>
+      <div class="note" style="margin-top:6px">* 通訊作者　｜　國立勤益科技大學 智慧自動化工程系</div>
+    </div>
+    <div class="lead" data-s="1" style="font-size:24px">本份為<em>示意摘要版</em>：完整圖表、推導與討論請見原文。</div>
+    <div class="note" data-s="1">圖表皆依原文內文與表格的數字重繪，3D 模型為示意，未收錄期刊原圖。</div>
+    <div class="card" data-s="2" style="max-width:760px"><div class="n">計畫補助</div><b style="font-family:var(--mono)">NSTC 114-2222-E-167-002</b><span>國家科學及技術委員會（原文誌謝）</span></div>
+  </div>`,
+  steps: [
+    { say: '這是原文的完整書目，點 DOI 連結可以到期刊頁面。' },
+    { say: '這份是精簡的示意摘要，完整的圖表、推導與討論請見原文。' },
+    { say: '本研究承蒙國科會計畫經費支持，謝謝。' },
+  ] },
+
+  ],
+};
+
+//@@ENGINE_START（以下為引擎，不用改）
+/* ================= 引擎 ================= */
+const SLIDES = DECK.slides;
+SLIDES.forEach((S, i) => { S.id = 's' + i; S.kind = S.kind || (S.scene ? 'model' : 'flat'); if (!S.steps || !S.steps.length) S.steps = [{}]; });
+let cur = null, curI = -1;
+const tw = { active: false };
+
+function init3d(S) {
+  S.scene3 = new THREE.Scene(); S.world = new THREE.Group(); S.scene3.add(S.world);
+  S.scene3.add(new THREE.HemisphereLight(0xffffff, 0xaab8bf, 1.35));
+  const d1 = new THREE.DirectionalLight(0xffffff, 1.45); d1.position.set(8, -12, 20); S.scene3.add(d1);
+  const d2 = new THREE.DirectionalLight(0xdfe8ff, .55); d2.position.set(-14, 10, 6); S.scene3.add(d2);
+  S.parts = {}; S.egs = ['main']; S.ex = {}; S.exT = {};
+}
+function prep(S) {
+  if (S.ready) return;
+  if (S.scene) {
+    const sc = SCENES[S.scene](S.sopt || {}); S.sc = sc;
+    S.params = { ...(sc.params || {}), ...(S.params || {}) };
+    S.labels = { ...(sc.labels || {}), ...(S.labels || {}) };
+    S.camScale = S.camScale || sc.camScale || 1;
+    S.ro = S.ro || sc.ro; S.controls = S.controls || sc.controls;
+    init3d(S); sc.build(S);
+    for (const g of S.egs) { S.ex[g] = 0; S.exT[g] = 0; }
+  } else S.params = { ...(S.params || {}) };
+  S.target = { ...S.params }; S.defaults = { ...S.params };
+  S.ready = true;
+}
+
+const SHOT = location.search.includes('shot');
+function flyTo(pos, tgt, dur, jump) {
+  if (SHOT) { dur = .01; jump = false; }
+  if (jump) {
+    const o = V3(pos).sub(V3(tgt)); o.applyAxisAngle(new THREE.Vector3(0, 0, 1), -0.6).multiplyScalar(1.5);
+    camera.position.copy(V3(tgt).add(o)); controls.target.copy(V3(tgt));
+  }
+  tw.p0 = camera.position.clone(); tw.t0 = controls.target.clone(); tw.p1 = V3(pos); tw.t1 = V3(tgt);
+  tw.k = 0; tw.d = dur; tw.active = true; controls.enabled = false;
+}
+function stepTween(dt) {
+  if (!tw.active) return;
+  tw.k = Math.min(1, tw.k + dt / tw.d); const e = ease(tw.k);
+  const t = tw.t0.clone().lerp(tw.t1, e), o0 = tw.p0.clone().sub(tw.t0), o1 = tw.p1.clone().sub(tw.t1);
+  const r = THREE.MathUtils.lerp(o0.length(), o1.length(), e);
+  const q = new THREE.Quaternion().setFromUnitVectors(o0.clone().normalize(), o1.clone().normalize());
+  const dir = o0.normalize().applyQuaternion(new THREE.Quaternion().slerp(q, e));
+  camera.position.copy(t).addScaledVector(dir, r); controls.target.copy(t); camera.lookAt(t);
+  if (tw.k >= 1) { tw.active = false; controls.enabled = true; controls.update(); }
+}
+
+function setParam(S, k, v, snap) {
+  if (S.sc && S.sc.discrete && S.sc.discrete.includes(k)) snap = true;
+  if (typeof v === 'number' && typeof S.params[k] === 'number' && !snap) S.target[k] = v;
+  else { const old = S.params[k]; S.params[k] = v; S.target[k] = v; if (old !== v && S.sc && S.sc.onParam) S.sc.onParam(S, k, v, old); }
+}
+function camPos(S, st) { const k = S.camScale || 1; return st.cam.map((v, i) => st.tgt[i] + (v - st.tgt[i]) * k); }
+
+/* 內容：同一頁內以 data-s 逐步顯現，或以 step.c 整段替換 */
+function pick(S, i, key, def) { for (let j = i; j >= 0; j--) { const st = S.steps[j]; if (st && st[key] !== undefined) return [st[key], key + j]; } return [def || '', key + 'd']; }
+function inRange(spec, i) { return String(spec).split(',').some(r => { const [a, b] = r.split('-').map(Number); return b === undefined ? i === a : i >= a && i <= b; }); }
+function reveal(root, i) {
+  if (!root) return;
+  root.querySelectorAll('[data-s]').forEach(e => e.classList.toggle('vis', i >= +e.dataset.s));
+  root.querySelectorAll('[data-h]').forEach(e => e.classList.toggle('gone', i >= +e.dataset.h));
+  root.querySelectorAll('[data-on]').forEach(e => e.classList.toggle('on', inRange(e.dataset.on, i)));
+  root.querySelectorAll('[data-dim]').forEach(e => e.classList.toggle('dim', inRange(e.dataset.dim, i)));
+  root.querySelectorAll('[data-w]').forEach(e => { const [a, w] = e.dataset.w.split(':'); e.style.width = i >= +a ? w : '0'; });
+}
+function fill(box, S, i, key, def) {
+  const [html, id] = pick(S, i, key, def);
+  if (box.dataset.id !== S.id + id) {
+    box.dataset.id = S.id + id;
+    box.innerHTML = `<div class="ci">${typeof html === 'function' ? html(S) : html}</div>`;
+    const ci = box.firstChild; requestAnimationFrame(() => requestAnimationFrame(() => reveal(ci, S.step)));
+  } else reveal(box.firstChild, i);
+}
+function setLayout(cls) { stage.classList.remove('L-model', 'L-wide', 'L-flat', 'L-cover'); stage.classList.add(cls); }
+
+function applyStep(S, i, jump) {
+  S.step = i; const st = S.steps[i] || {};
+  const set = { ...S.defaults, ...(st.set || {}) };
+  for (const k in set) setParam(S, k, set[k], st.snap || jump);
+  setLayout(S.kind === 'model' ? (st.wide ? 'L-wide' : 'L-model') : S.kind === 'cover' ? 'L-cover' : 'L-flat');
+  fill($('content'), S, i, 'c', S.content);
+  const pc = $('pc'); fill(pc, S, i, 'p', S.param); pc.dataset.dyn = '';
+  if (S.scene) {
+    const ex = typeof st.ex === 'number' ? { main: st.ex } : (st.ex || {});
+    for (const g of S.egs) S.exT[g] = ex[g] || 0;
+    for (const n in S.parts) { const p = S.parts[n]; p.visT = st.focus ? (match(n, st.focus) ? 1 : 0.05) : 1; p.hotT = st.hot && match(n, st.hot) ? 1 : 0; }
+    if (st.cam) flyTo(camPos(S, st), st.tgt, st.dur || 1.6, jump);
+    controls.autoRotate = !!st.spin;
+    makeLabels(S, (st.lab || []).map(id => S.labels[id]).filter(Boolean), st.hot || []);
+  } else { makeLabels(S, [], []); controls.autoRotate = false; }
+  $('sayno').textContent = `${i + 1} / ${S.steps.length}`;
+  const tx = $('saytx'); tx.style.opacity = 0; setTimeout(() => { tx.innerHTML = st.say || ''; tx.style.opacity = 1; }, 140);
+  $('dots').innerHTML = S.steps.length > 1 ? S.steps.map((_, k) => `<b class="${k === i ? 'on' : k < i ? 'done' : ''}"></b>`).join('') : '';
+}
+
+/* 標籤（引線＋白框） */
+let LB = [];
+function makeLabels(S, specs, hot) {
+  const lay = $('lbl'), svg = $('lsvg');
+  LB.forEach(l => { l.el.remove(); l.ln.remove(); l.dot.remove(); }); LB = [];
+  specs.forEach((sp, i) => {
+    const el = document.createElement('div'); el.className = 'tag' + (sp.hot || (hot.length && match(sp.p, hot)) ? ' hot' : '');
+    el.innerHTML = sp.t + (sp.s ? `<small>${sp.s}</small>` : ''); el.style.opacity = 0; lay.appendChild(el);
+    const ln = document.createElementNS('http://www.w3.org/2000/svg', 'line'); ln.setAttribute('stroke', '#6d7f8c'); ln.setAttribute('stroke-width', '1.2');
+    const dot = document.createElementNS('http://www.w3.org/2000/svg', 'circle'); dot.setAttribute('r', '3.5'); dot.setAttribute('fill', '#e07b24');
+    svg.appendChild(ln); svg.appendChild(dot);
+    LB.push({ sp, el, ln, dot, born: performance.now() + 650 + i * 130 });
+  });
+}
+const tmpV = new THREE.Vector3();
+function updateLabels(S) {
+  const now = performance.now();
+  for (const L of LB) {
+    const p = S.parts[L.sp.p]; if (!p) continue;
+    const at = typeof L.sp.at === 'function' ? L.sp.at(S) : L.sp.at;
+    tmpV.set(...at); p.root.localToWorld(tmpV); tmpV.project(camera);
+    const x = (tmpV.x + 1) / 2 * VW, y = (1 - tmpV.y) / 2 * VH, ok = tmpV.z < 1 && now > L.born;
+    const bx = x + L.sp.dx, by = y + L.sp.dy, w = L.el.offsetWidth, h = L.el.offsetHeight;
+    let lx = L.sp.dx < 0 ? bx - w : bx; lx = clamp(lx, 4, VW - w - 4); const ty = clamp(by - h / 2, 4, VH - h - 4);
+    L.el.style.left = lx + 'px'; L.el.style.top = ty + 'px'; L.el.style.opacity = ok ? 1 : 0;
+    L.ln.setAttribute('x1', x); L.ln.setAttribute('y1', y); L.ln.setAttribute('x2', L.sp.dx < 0 ? lx + w : lx); L.ln.setAttribute('y2', ty + h / 2);
+    L.ln.style.opacity = L.dot.style.opacity = ok ? 1 : 0; L.dot.setAttribute('cx', x); L.dot.setAttribute('cy', y);
+  }
+}
+
+/* 參數面板：讀數＋控制 */
+function buildUI(S) {
+  const c = $('ctrl'); c.innerHTML = ''; S.ui = [];
+  for (const d of (S.controls || [])) {
+    if (d.type === 'seg') d.opts.forEach(([v, t]) => {
+      const b = document.createElement('button'); b.textContent = t; b.onclick = () => setParam(S, d.key, v, true); c.appendChild(b);
+      S.ui.push(() => b.classList.toggle('on', S.params[d.key] === v));
+    });
+    else if (d.type === 'toggle') { const b = document.createElement('button'); b.textContent = d.label; b.onclick = () => setParam(S, d.key, !S.params[d.key], true); c.appendChild(b); S.ui.push(() => b.classList.toggle('on', !!S.params[d.key])); }
+    else if (d.type === 'btn') { const b = document.createElement('button'); b.textContent = d.label; b.onclick = () => d.fn(S); c.appendChild(b); }
+  }
+  const mb = $('mbtn'); mb.innerHTML = '';
+  const ro = $('ro'); ro.innerHTML = ''; S.roEl = [];
+  for (const r of (S.ro || [])) {
+    const d = document.createElement('div'); d.className = 'r' + (r.hi ? ' hi' : ''); if (r.w) d.style.flex = r.w;
+    d.innerHTML = `<div class="l">${r.l}</div><div class="v"><span></span><small>${r.u || ''}</small></div>`;
+    ro.appendChild(d); S.roEl.push([d.querySelector('span'), r.f]);
+  }
+  $('mtag').innerHTML = S.scene && !S.noTag ? '<b>此模型為示意</b>' : '';
+}
+
+function drawRoute(S) {
+  const r = $('route'), st = DECK.stations; r.innerHTML = '<div class="ln"></div><div class="prog"></div>';
+  const x0 = 150, x1 = W - 190, cur = S.st ?? -1;
+  st.forEach((s, i) => {
+    const x = x0 + (x1 - x0) * i / (st.length - 1);
+    const d = document.createElement('div'); d.className = 'st' + (i === cur ? ' cur' : i < cur ? ' past' : '');
+    d.style.left = x + 'px'; d.innerHTML = `<b>${i + 1}</b><span>${s}</span>`; r.appendChild(d);
+  });
+  r.querySelector('.prog').style.width = cur >= 0 ? (x0 - 80 + (x1 - x0) * cur / (st.length - 1)) + 'px' : '0px';
+}
+
+
+/* 章節帶入：大字置中 → 約 1 秒後縮小飛到下方進度條 */
+const chapEl = document.createElement('div'); chapEl.id = 'chap';
+chapEl.innerHTML = '<div class="bg"></div><div class="ck"></div><div class="cn"></div><div class="cl"></div>';
+stage.appendChild(chapEl);
+let chapT = [];
+function chapEnd() {
+  chapT.forEach(clearTimeout); chapT = [];
+  chapEl.className = ''; chapEl.style.display = 'none';
+  const w = document.querySelector('#route .st.wait'); if (w) w.classList.remove('wait');
+}
+function chapIntro(i) {
+  chapEnd();
+  const cn = chapEl.querySelector('.cn');
+  chapEl.querySelector('.ck').textContent = 'CHAPTER ' + String(i + 1).padStart(2, '0');
+  cn.textContent = DECK.stations[i]; cn.style.transform = ''; cn.style.color = ''; cn.style.fontWeight = '';
+  chapEl.style.display = 'block'; void chapEl.offsetWidth; chapEl.classList.add('in');
+  chapT.push(setTimeout(() => {
+    const sp = document.querySelectorAll('#route .st')[i]; if (!sp) return chapEnd();
+    sp.classList.add('wait');
+    const k = stage.getBoundingClientRect().width / W, sr = stage.getBoundingClientRect();
+    const t = sp.querySelector('span').getBoundingClientRect(), c = cn.getBoundingClientRect();
+    const dx = ((t.left + t.width / 2) - (c.left + c.width / 2)) / k, dy = ((t.top + t.height / 2) - (c.top + c.height / 2)) / k;
+    const s = t.width / c.width;
+    chapEl.classList.add('fly');
+    cn.style.transform = `translate(${dx}px, ${dy}px) translate(-50%,-50%) scale(${s})`;
+    cn.style.color = getComputedStyle(sp.querySelector('span')).color;
+    chapT.push(setTimeout(chapEnd, 800));
+  }, 1250));
+}
+
+function goSlide(n, atEnd, stepAt) {
+  if (n < 0 || n >= SLIDES.length) return;
+  const prevSt = cur ? cur.st : null, nst = SLIDES[n].st;
+  if (!SHOT && cur && n > curI && nst !== prevSt && nst > 0) chapIntro(nst); else chapEnd();
+  const fade = $('fade'); fade.style.opacity = 1;
+  setTimeout(() => {
+    const S = SLIDES[n]; prep(S); cur = S; curI = n;
+    $('kick').textContent = S.kick || ''; $('ttl').textContent = S.title || '';
+    $('pgb').textContent = `${n + 1} / ${SLIDES.length}`;
+    glc.style.visibility = S.scene ? 'visible' : 'hidden'; $('say').style.visibility = S.noSay ? 'hidden' : 'visible';
+    buildUI(S); drawRoute(S);
+    applyStep(S, stepAt !== undefined ? Math.min(stepAt, S.steps.length - 1) : (atEnd ? S.steps.length - 1 : 0), true);
+    try { history.replaceState(null, '', '#' + (n + 1)); } catch (e) { }
+    fade.style.opacity = 0;
+    if (SHOT) { for (let k = 0; k < 160; k++) frame(.05); LB.forEach(l => l.born = 0); frame(.05); }
+  }, 220);
+}
+function next() { if (!cur) return; if (chapEl.style.display === 'block') { chapEnd(); return; } if (cur.step < cur.steps.length - 1) applyStep(cur, cur.step + 1); else goSlide(curI + 1); }
+function prev() { if (!cur) return; if (cur.step > 0) applyStep(cur, cur.step - 1); else goSlide(curI - 1, true); }
+
+/* 輸入 */
+let down = null;
+stage.addEventListener('pointerdown', e => { if (e.target.closest('.ui')) { down = null; return; } down = { x: e.clientX, y: e.clientY }; });
+stage.addEventListener('pointerup', e => {
+  if (!down) return; const moved = Math.hypot(e.clientX - down.x, e.clientY - down.y) > 6; down = null;
+  if (moved || e.target.closest('.ui')) return;
+  if (e.button === 0) next(); else if (e.button === 2) prev();
+});
+stage.addEventListener('contextmenu', e => e.preventDefault());
+addEventListener('keydown', e => {
+  const k = e.key;
+  if (['ArrowRight', 'PageDown', ' ', 'Enter'].includes(k)) { e.preventDefault(); next(); }
+  else if (['ArrowLeft', 'PageUp', 'Backspace'].includes(k)) { e.preventDefault(); prev(); }
+  else if (k === 'ArrowDown') { e.preventDefault(); goSlide(curI + 1); }
+  else if (k === 'ArrowUp') { e.preventDefault(); goSlide(curI - 1); }
+  else if (k === 'Home') goSlide(0); else if (k === 'End') goSlide(SLIDES.length - 1);
+  else if (k === 'z' || k === 'Z') goSlide(0);
+  else if (/^[1-9]$/.test(k) && !e.ctrlKey && !e.altKey && !e.metaKey) { const t = SLIDES.findIndex(s => s.st === +k - 1); if (t >= 0) goSlide(t); }
+  else if (k === 'f' || k === 'F') fs();
+  else if ((k === 'r' || k === 'R') && cur && cur.scene) { const st = cur.steps[cur.step]; if (st.cam) flyTo(camPos(cur, st), st.tgt, 1.2); }
+});
+function fs() { if (!document.fullscreenElement) document.documentElement.requestFullscreen().catch(() => { }); else document.exitFullscreen(); }
+$('bPrev').onclick = prev; $('bNext').onclick = next; $('bFs').onclick = fs;
+
+/* 主迴圈 */
+let last = performance.now();
+function loop(now) { const dt = Math.min(0.05, (now - last) / 1000); last = now; frame(dt); requestAnimationFrame(loop); }
+function frame(dt) {
+  const S = cur; if (!S) return;
+  for (const k in S.target) {
+    const v = S.target[k];
+    if (typeof v === 'number' && typeof S.params[k] === 'number') { S.params[k] += (v - S.params[k]) * Math.min(1, dt * 2.6); if (Math.abs(v - S.params[k]) < 1e-4) S.params[k] = v; }
+  }
+  if (S.scene) {
+    S.sc.update(S, dt);
+    for (const g of S.egs) S.ex[g] += (S.exT[g] - S.ex[g]) * Math.min(1, dt * 2.4);
+    for (const n in S.parts) {
+      const p = S.parts[n]; p.vis += (p.visT - p.vis) * Math.min(1, dt * 4); p.hot += (p.hotT - p.hot) * Math.min(1, dt * 5);
+      p.root.position.copy(p.base).addScaledVector(p.ex, S.ex[p.eg] || 0);
+      p.root.visible = (p.alpha ?? 1) > .02 && p.vis > .07;
+      const v = .05 + .95 * p.vis * (p.alpha ?? 1);
+      for (const r of p.mats) {
+        if (r.fill) { r.fill.opacity = r.op * v; if (!r.keepColor) r.fill.color.copy(r.base).lerp(HOT, p.hot * .6); r.fill.depthWrite = !r.noDepth && p.vis > .5 && (p.alpha ?? 1) > .5; }
+        if (r.line) { r.line.opacity = r.lop * v; r.line.color.copy(r.lbase).lerp(HOTE, p.hot); }
+      }
+    }
+    stepTween(dt); if (!tw.active) controls.update();
+    if (sizeView()) { renderer.render(S.scene3, camera); updateLabels(S); }
+    if (S.sc.panel && !pick(S, S.step, 'p', S.param)[0]) {
+      const pc = $('pc'), h = S.sc.panel(S); if (pc.dataset.dyn !== h) { pc.dataset.dyn = h; pc.innerHTML = h; }
+    }
+  }
+  if (S.roEl) for (const [el, f] of S.roEl) el.textContent = f(S);
+  if (S.ui) for (const u of S.ui) u();
+}
+
+fit();
+if (location.search.includes('shot')) stage.classList.add('notr');
+let start = 0, startStep;
+try { const m = location.hash.slice(1).split('-'); const h = parseInt(m[0], 10); if (h >= 1 && h <= SLIDES.length) start = h - 1; if (m[1]) startStep = parseInt(m[1], 10) - 1; } catch (e) { }
+goSlide(start, false, startStep);
+requestAnimationFrame(loop);
+window.__deck = {
+  goSlide, next, prev, get cur() { return cur; }, get i() { return curI; },
+  go(n, st) { return new Promise(r => { goSlide(n, false, st); setTimeout(() => { for (let i = 0; i < 90; i++) frame(1 / 30); LB.forEach(l => l.born = 0); frame(1 / 30); r('ok'); }, 300); }); }
+};
+
+</script>
+</body>
+</html>

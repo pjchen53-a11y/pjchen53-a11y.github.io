@@ -1,0 +1,1408 @@
+<!DOCTYPE html>
+<!--
+  互動簡報範本（1600×900 舞台，自動縮放）
+  ─ 要改的地方都在 <script type="module"> 裡「全域設定」與「簡報內容（DECK）」兩段，其餘是引擎，不用動。
+  ─ 編輯時：Three.js 從 CDN 載入，需要網路；用瀏覽器直接開這個檔就能預覽。
+  ─ 正式場合：執行 python build_offline.py 本檔.html，產生可離線、可雙擊開啟的單一檔。
+  ─ 完整說明見範本資料夾「使用說明.md」。
+-->
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AEM 衰退 TL-PINN｜示意摘要｜JCIE 2026</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#eef3ee; --ink:#1c2a33; --muted:#5f707a; --line:#c3cfca; --blue:#2d5f8f; --blue2:#86aacb;
+  --accent:#e07b24; --acc2:#fdecdc; --green:#2f7d4a; --red:#b8321a; --panel:rgba(255,255,255,.86);
+  --mono:"JetBrains Mono",Consolas,monospace;
+  --ez:cubic-bezier(.65,0,.35,1);
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;background:#101416;overflow:hidden;font-family:"Noto Sans TC","Microsoft JhengHei","PingFang TC",sans-serif;color:var(--ink)}
+#stage{position:absolute;left:50%;top:50%;width:1600px;height:900px;background:radial-gradient(ellipse at 70% 40%,#f7faf6 0%,var(--bg) 70%);overflow:hidden;transform-origin:center center;user-select:none}
+
+/* ---------- 版面方框 ---------- */
+.box{position:absolute;background:var(--panel);border:1.5px solid #b9c8c2;border-radius:12px;overflow:hidden;
+  transition:left .8s var(--ez),top .8s var(--ez),width .8s var(--ez),height .8s var(--ez),opacity .45s,border-color .45s,background .45s;
+  box-shadow:0 6px 22px rgba(30,50,60,.06)}
+#hdr{left:40px;top:24px;width:860px;height:112px;padding:16px 28px 0 30px;border-left:6px solid var(--accent)}
+#kick{font-size:15px;letter-spacing:.16em;color:#5c7f9e;font-weight:500;white-space:nowrap}
+#ttl{margin-top:6px;font-size:36px;font-weight:900;line-height:1.2;white-space:nowrap}
+#pgb{position:absolute;right:18px;top:14px;font-family:var(--mono);font-size:13px;color:#7d8f9b;border:1px solid #c6d1cc;border-radius:4px;padding:2px 8px;background:#fff}
+#content{left:40px;top:152px;width:860px;height:600px;padding:26px 34px}
+#model{left:920px;top:24px;width:640px;height:544px;background:radial-gradient(ellipse at 50% 45%,#ffffff 0%,#f2f6f3 80%)}
+#mview{position:absolute;inset:0}
+#gl{position:absolute;left:0;top:0;width:100%;height:100%;display:block}
+#lbl{position:absolute;inset:0;pointer-events:none}
+#lbl svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+#mtag{position:absolute;left:14px;top:10px;font-size:12.5px;color:#7d8f9b;pointer-events:none;letter-spacing:.04em}
+#mtag b{color:var(--accent);font-weight:700;margin-right:6px}
+#param{left:920px;top:584px;width:640px;height:168px;padding:14px 20px}
+#say{position:absolute;left:40px;right:40px;top:768px;height:56px;display:flex;align-items:center;gap:14px;z-index:6;pointer-events:none}
+#say .no{font-family:var(--mono);font-size:14px;color:#fff;background:var(--accent);border-radius:20px;padding:5px 12px;white-space:nowrap}
+#say .tx{flex:1;font-size:21px;line-height:1.4;color:#22323c;background:rgba(255,255,255,.92);border:1px solid var(--line);border-left:5px solid var(--accent);border-radius:8px;padding:9px 16px;box-shadow:0 4px 14px rgba(30,50,60,.06);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;transition:opacity .25s}
+#dots{display:flex;gap:6px;flex-wrap:nowrap}
+#dots b{width:10px;height:10px;border-radius:50%;background:#c6d1cc}
+#dots b.on{background:var(--accent)} #dots b.done{background:#e9b48a}
+
+/* ---------- 版面模式 ---------- */
+#stage.L-wide #hdr{width:540px}
+#stage.L-wide #ttl{font-size:30px;margin-top:10px}
+#stage.L-wide #content{width:540px}
+#stage.L-wide #model{left:600px;width:960px}
+#stage.L-wide #param{left:600px;width:960px}
+#stage.L-flat #hdr{width:1520px}
+#stage.L-flat #content{width:1520px}
+#stage.L-flat #model{left:1640px;opacity:0}
+#stage.L-flat #param{left:1640px;opacity:0}
+#stage.L-cover #hdr{opacity:0;top:-140px}
+#stage.L-cover #content{top:40px;height:712px;width:800px;background:transparent;border-color:transparent;box-shadow:none;padding:60px 30px 0 40px}
+#stage.L-cover #model{left:780px;top:40px;width:800px;height:712px;background:transparent;border-color:transparent;box-shadow:none}
+#stage.L-cover #param{top:930px;opacity:0}
+
+/* ---------- 內容排版 ---------- */
+.ci{height:100%;display:flex;flex-direction:column;gap:16px;font-size:25px;line-height:1.55;animation:fin .45s ease both}
+@keyframes fin{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+[data-s]{opacity:0;transform:translateY(10px);transition:opacity .45s,transform .45s,background .35s,border-color .35s,filter .35s}
+[data-s].vis{opacity:1;transform:none}
+.dim{opacity:.32!important;filter:saturate(.4)}
+.pt{border-left:4px solid var(--blue2);padding:4px 0 4px 16px;transition:border-color .35s,background .35s}
+.pt b{display:block;font-size:26px;font-weight:700;color:var(--blue);line-height:1.35}
+.pt span{display:block;font-size:22px;color:#3b4a53;line-height:1.5}
+.pt.on,.on>.pt{border-left-color:var(--accent);background:linear-gradient(90deg,var(--acc2),rgba(253,236,220,0))}
+.pt.on b{color:#a84e0e}
+.lead{font-size:27px;font-weight:700;line-height:1.45}
+.lead em{font-style:normal;color:var(--accent)}
+.eq{font-family:"Cambria Math","Times New Roman",serif;font-size:29px;text-align:center;background:#f4f8f5;border:1px solid #cfdcd5;border-radius:10px;padding:12px 16px;color:#1d3446}
+.eq small{display:block;font-family:"Noto Sans TC",sans-serif;font-size:17px;color:var(--muted);margin-top:4px}
+.note{font-size:18px;color:var(--muted);line-height:1.55}
+.note b{color:var(--red)}
+.warn{font-size:20px;color:#7a3a10;background:#fff4ea;border:1px solid #f0c7a3;border-radius:8px;padding:10px 14px;line-height:1.5}
+.big{white-space:nowrap;font-family:var(--mono);font-weight:700;color:var(--accent);line-height:1}
+.mono{font-family:var(--mono)}
+.row{display:flex;gap:22px;align-items:stretch}
+.col{display:flex;flex-direction:column;gap:14px;flex:1;min-width:0}
+.grow{flex:1;min-height:0}
+.fig{display:flex;flex-direction:column;gap:6px;min-height:0;min-width:0}
+.fig .im{flex:1;min-height:0;background:#fff;border:1px solid #d3ddd8;border-radius:8px;display:flex;align-items:center;justify-content:center;overflow:hidden}
+.fig img{max-width:100%;max-height:100%;object-fit:contain;display:block}
+.fig .cap{font-size:17px;color:var(--muted);line-height:1.4}
+.fig .cap b{color:var(--ink)}
+.chip{display:inline-block;font-size:17px;border:1px solid #b9c6c1;border-radius:20px;padding:1px 12px;margin-right:6px;background:#fff;color:#3b4a53;vertical-align:middle}
+.chip.a{border-color:var(--accent);color:#a84e0e;background:var(--acc2)}
+
+/* 卡片 */
+.cards{display:grid;gap:16px}
+.card{background:#fff;border:1.5px solid #cbd7d1;border-radius:12px;padding:16px 18px;display:flex;flex-direction:column;gap:6px;transition:border-color .35s,box-shadow .35s,background .35s}
+.card .n{font-family:var(--mono);font-size:15px;color:var(--accent);font-weight:700;letter-spacing:.08em}
+.card b{font-size:25px;color:var(--ink);line-height:1.3}
+.card span{font-size:20px;color:#4c5b64;line-height:1.5}
+.card.on{border-color:var(--accent);box-shadow:0 0 0 4px rgba(224,123,36,.15);background:#fffaf5}
+
+/* 表格 */
+.tb{width:100%;border-collapse:collapse;font-size:21px;background:#fff;border-radius:10px;overflow:hidden}
+.tb th,.tb td{padding:9px 12px;border-bottom:1px solid #dbe4df;text-align:center;transition:background .35s,color .35s}
+.tb.tight td{padding:6px 12px}
+.tb th{font-size:16px;color:var(--muted);font-weight:700;background:#f2f6f3;line-height:1.35}
+.tb td:first-child,.tb th:first-child{text-align:left}
+.tb td.n{font-family:var(--mono)}
+.tb .hc{background:#fff1e4;color:#9a4a0c;font-weight:700}
+.tb tr.hr td{background:#fff6ec}
+.tb td.best{color:var(--accent);font-weight:800}
+
+/* 長條 */
+.bars{display:flex;flex-direction:column;gap:10px}
+.bar{display:grid;grid-template-columns:150px 1fr 96px;align-items:center;gap:12px;font-size:20px}
+.bar i{display:block;height:24px;border-radius:5px;background:var(--blue2);width:0;transition:width 1s var(--ez)}
+.bar.on i{background:var(--accent)}
+.bar .v{font-family:var(--mono);font-size:19px;text-align:right}
+
+/* 封面 */
+.cv-k{font-size:16px;letter-spacing:.2em;color:#5c7f9e;font-weight:500}
+.cv h1{font-size:56px;font-weight:900;line-height:1.22;margin-top:20px}
+.cv h1 em{font-style:normal;color:var(--accent)}
+.cv .s{font-size:24px;color:#4c5b64;margin-top:22px;line-height:1.6}
+.cv .a{font-size:20px;color:#3b4a53;margin-top:30px;line-height:1.7}
+.howto{margin-top:34px;display:flex;flex-wrap:wrap;gap:10px}
+.howto span{font-size:15px;color:#4c5b64;border:1px solid var(--line);background:rgba(255,255,255,.8);border-radius:6px;padding:6px 11px}
+.howto b{color:var(--accent);margin-right:6px}
+
+/* ---------- 參數面板 ---------- */
+#param{display:flex;flex-direction:column;gap:8px}
+#ro{display:flex;gap:10px}
+#ro:empty{display:none}
+#ro .r{flex:1;min-width:0;border-right:1px solid #e0e7e3;padding-right:8px}
+#ro .r:last-child{border-right:0}
+#ro .l{font-size:13px;color:var(--muted);letter-spacing:.03em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#ro .v{font-family:var(--mono);font-size:23px;font-weight:600;color:#22323c;line-height:1.2;white-space:nowrap}
+#ro .v small{font-size:13px;color:var(--muted);margin-left:3px;font-weight:400}
+#ro .r.hi .v{color:var(--accent)}
+#pc{font-size:17.5px;line-height:1.55;color:#33434c;flex:1;min-height:0}
+#pc b{color:var(--blue)}
+#pc .lg{display:flex;flex-wrap:wrap;gap:4px 16px}
+#pc .lg span{display:flex;align-items:center;gap:8px}
+#pc .lg i{display:inline-block;width:22px;height:10px;border-radius:3px}
+.cbar{height:14px;border-radius:3px;background:linear-gradient(90deg,#00008f,#0000ff,#00ffff,#7fff7f,#ffff00,#ff7f00,#ff0000,#7f0000)}
+.cbt{display:flex;justify-content:space-between;font-family:var(--mono);font-size:12.5px;color:var(--muted)}
+.rbars{display:flex;align-items:flex-end;gap:8px;height:58px}
+.rbars div{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;font-family:var(--mono);font-size:12px;color:var(--muted)}
+.rbars i{display:block;width:100%;background:var(--blue2);border-radius:3px 3px 0 0}
+.rbars div.on i{background:var(--accent)}
+#mbtn{position:absolute;right:12px;top:8px;z-index:3}
+#mbtn button{font:inherit;font-size:12.5px;border:1px solid #b9c6c1;background:rgba(255,255,255,.9);color:#2b3a43;border-radius:6px;padding:3px 9px;cursor:pointer}
+#mbtn button:hover{border-color:var(--accent)}
+#ctrl{position:absolute;right:14px;bottom:12px;display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;max-width:620px}
+#ctrl button{font:inherit;font-size:13px;border:1px solid #b9c6c1;background:#f7faf8;color:#2b3a43;border-radius:6px;padding:4px 10px;cursor:pointer}
+#ctrl button:hover{border-color:var(--accent)}
+#ctrl button.on{background:var(--accent);border-color:var(--accent);color:#fff}
+
+/* ---------- 標籤 ---------- */
+.tag{position:absolute;background:rgba(255,255,255,.95);border:1px solid #98aab6;border-radius:3px;padding:3px 8px;font-size:14.5px;line-height:1.35;color:#1f2d36;white-space:nowrap;transition:opacity .35s;box-shadow:0 2px 8px rgba(30,50,60,.08)}
+.tag small{display:block;font-size:12px;color:#5b6c77}
+.tag.hot{border-color:var(--accent);color:#9a4a0c}
+
+/* ---------- 進度路線 ---------- */
+#route{position:absolute;left:0;right:0;top:834px;height:66px;z-index:4;pointer-events:none}
+#route .ln{position:absolute;left:80px;right:80px;top:30px;height:2px;background:#bccbd6}
+#route .prog{position:absolute;left:80px;top:30px;height:2px;background:var(--accent);transition:width .6s}
+#route .st{position:absolute;top:24px;transform:translateX(-50%);text-align:center}
+#route .st b{display:block;width:13px;height:13px;border-radius:50%;background:#fff;border:2px solid #8fa6b8;margin:0 auto}
+#route .st span{position:absolute;left:50%;top:18px;transform:translateX(-50%);white-space:nowrap;font-size:13px;color:#7d8f9b}
+#route .st.past b{background:#e9b48a;border-color:#e9b48a}
+#route .st.cur b{background:var(--accent);border-color:var(--accent);box-shadow:0 0 0 5px rgba(224,123,36,.18)}
+#route .st.cur span{color:var(--accent);font-weight:700;font-size:14px}
+
+#tools{position:absolute;right:20px;top:848px;z-index:7;display:flex;gap:6px}
+#tools button{border:1px solid #b9c6c1;background:rgba(255,255,255,.9);border-radius:6px;width:32px;height:28px;cursor:pointer;font-size:15px;color:#33434c}
+#tools button:hover{border-color:var(--accent)}
+#fade{position:absolute;inset:0;background:var(--bg);opacity:0;pointer-events:none;z-index:20;transition:opacity .22s}
+#err{position:absolute;inset:0;display:none;align-items:center;justify-content:center;z-index:30;background:var(--bg);font-size:22px;color:#7a2f12;text-align:center;line-height:1.8}
+#pc .ci{font-size:inherit;line-height:inherit;gap:6px;animation:none}
+.tb td.on{background:#fff1e4;color:#9a4a0c;font-weight:800}
+.tb tr.on td{background:#fff6ec}
+#stage.notr .box,#stage.notr [data-s],#stage.notr .bar i{transition:none!important}
+#stage.notr .ci{animation:none!important}
+
+.refs{list-style:none;display:flex;flex-direction:column;gap:14px}
+.refs li{display:grid;grid-template-columns:62px 1fr;gap:8px;font-size:21px;line-height:1.5;color:#33434c}
+.refs li b{font-family:var(--mono);color:var(--accent);font-size:20px}
+.refs li i{color:var(--blue)}
+.card.pain{border-color:#e6a98a}.card.pain .n{color:#b8321a}.card.pain.on{border-color:#b8321a;box-shadow:0 0 0 4px rgba(184,50,26,.14);background:#fff6f2}
+@keyframes kwpop{0%{font-size:1em}45%{font-size:2em}100%{font-size:1.5em}}
+.kw{font-style:normal;font-weight:900;font-size:1em;line-height:1.1;color:#d0281a}
+.vis .kw{animation:kwpop .9s cubic-bezier(.3,1.4,.5,1) .15s forwards}
+.pt.pain b{color:#b8321a}.pt.pain.on{border-left-color:#b8321a;background:linear-gradient(90deg,#fdebe6,rgba(253,235,230,0))}
+.flowband{position:absolute;left:0;right:0;top:168px;height:210px;pointer-events:none}
+.flowband svg{width:100%;height:100%;overflow:visible;display:block}
+.fb-track{fill:none;stroke:var(--line);stroke-width:12;stroke-linecap:round;opacity:.55}
+.fb-flow{fill:none;stroke:var(--accent);stroke-width:4;stroke-linecap:round;stroke-dasharray:3 22;opacity:.7;animation:fbdash .3s linear infinite}
+@keyframes fbdash{to{stroke-dashoffset:-125}}
+.fb-dot{fill:var(--accent)}
+.fb-arrow{fill:var(--accent);opacity:.85}
+.fb-node{fill:var(--bg);stroke:var(--accent);stroke-width:3}
+.fb-num{fill:var(--accent);font-family:var(--mono);font-size:17px;font-weight:700}
+.fb-pill{fill:var(--bg);stroke:var(--accent);stroke-width:1.5}
+.fb-lbl{fill:var(--ink);font-size:19px;font-weight:700;font-family:"Noto Sans TC","Microsoft JhengHei",sans-serif}
+.pm{font-style:normal;font-family:var(--mono);font-weight:800;font-size:1.08em;color:var(--accent);background:var(--acc2);border-radius:5px;padding:0 6px;margin:0 1px;white-space:nowrap}
+#mtag{font-size:15px;top:12px;left:16px;z-index:3}#mtag b{margin-right:0}
+.ured{display:block;margin-top:4px;color:#c0392b;font-size:25px}
+#route .st{top:20px}#route .st b{width:21px;height:21px;line-height:17px;font-size:11.5px;font-weight:700;font-family:var(--mono);color:#6b7f8d}#route .st span{top:25px}#route .st.past b{color:#7a3d12}#route .st.cur b{color:#fff}
+#chap{position:absolute;inset:0;z-index:30;display:none;pointer-events:none}
+#chap .bg{position:absolute;inset:0;background:var(--bg);opacity:0;transition:opacity .45s}
+#chap .ck{position:absolute;left:0;right:0;top:322px;text-align:center;font-family:var(--mono);font-size:26px;letter-spacing:.35em;color:var(--accent);opacity:0;transition:opacity .35s}
+#chap .cl{position:absolute;left:640px;width:320px;top:560px;height:4px;border-radius:2px;background:var(--accent);transform:scaleX(0);transition:transform .7s cubic-bezier(.2,.8,.2,1),opacity .3s}
+#chap .cn{position:absolute;left:800px;top:450px;font-size:112px;font-weight:900;letter-spacing:.04em;color:var(--ink);white-space:nowrap;opacity:0;transform:translate(-50%,-50%) scale(1.06);transition:transform .45s ease-out,opacity .45s}
+#chap.in .bg{opacity:1}#chap.in .ck{opacity:1}#chap.in .cl{transform:scaleX(1)}#chap.in .cn{opacity:1;transform:translate(-50%,-50%) scale(1)}
+#chap.fly .bg{opacity:0;transition:opacity .6s}#chap.fly .ck,#chap.fly .cl{opacity:0}
+#chap.fly .cn{transition:transform .75s cubic-bezier(.65,0,.25,1),color .75s,font-weight .75s}
+#route .st.wait span{visibility:hidden}
+.fold{display:flex;flex-direction:column;gap:inherit;max-height:420px;overflow:hidden;transition:max-height .6s cubic-bezier(.4,0,.2,1),opacity .4s,margin .6s}
+.fold.gone{max-height:0;opacity:0;margin-bottom:-18px}
+.cmp .fig .cap{font-size:16px}
+.h2c{display:flex;flex-direction:column;gap:10px}
+.h2c div{display:grid;grid-template-columns:104px 1fr;align-items:center;gap:14px;font-size:22px;line-height:1.4;color:var(--muted)}
+.h2c i{font-style:normal;text-align:center;font-weight:700;font-size:21px;color:#fff;border-radius:6px;padding:4px 0}
+.h2c i.g{background:#7d8790}.h2c i.b{background:#2f6aa3}.h2c i.gr{background:#2f8f55}
+.h2c div.gr{color:var(--ink);font-weight:700}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:22px}
+.stats div{display:flex;flex-direction:column;gap:10px;font-size:18px;line-height:1.35;color:var(--muted)}
+.stats .big{font-size:42px}
+.h2t{font-size:21px}.h2t th{font-size:17px}.h2t td{padding:11px 12px}
+.tb th.on{background:#fff1e4;color:#9a4a0c}
+</style>
+<script type="importmap">
+{"imports": {"three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js", "three/addons/controls/OrbitControls.js": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/controls/OrbitControls.js"}}
+</script>
+</head>
+<body>
+<div id="stage" class="L-flat">
+  <div id="hdr" class="box"><div id="kick"></div><div id="ttl"></div><div id="pgb"></div></div>
+  <div id="content" class="box"></div>
+  <div id="model" class="box"><div id="mview"><canvas id="gl"></canvas><div id="lbl"><svg id="lsvg"></svg></div></div><div id="mtag"></div><div id="mbtn" class="ui"></div></div>
+  <div id="param" class="box"><div id="ro"></div><div id="pc"></div><div id="ctrl" class="ui"></div></div>
+  <div id="say"><span class="no" id="sayno"></span><span class="tx" id="saytx"></span><span id="dots"></span></div>
+  <div id="route"></div>
+  <div id="tools" class="ui"><button id="bPrev" title="上一步">‹</button><button id="bNext" title="下一步">›</button><button id="bFs" title="全螢幕 (F)">⛶</button></div>
+  <div id="fade"></div>
+  <div id="err"></div>
+</div>
+<script>
+window.addEventListener('error',function(ev){var e=document.getElementById('err');if(e){e.style.display='flex';e.innerHTML='程式錯誤：'+(ev.message||'')+'<br>行 '+(ev.lineno||'');}});
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+/* ================= 基本設定 ================= */
+const W = 1600, H = 900, D = Math.PI / 180, TAU = Math.PI * 2;
+const $ = id => document.getElementById(id);
+const stage = $('stage'), glc = $('gl'), mview = $('mview');
+const C = {
+  plate: '#e4ebe6', plate2: '#d6e0e6', steel: '#c8d1d8', dark: '#5a6772', edge: '#2d5f8f', blue: '#2d5f8f', blue2: '#86aacb',
+  accent: '#e07b24', chan: '#36536a', sponge: '#a7b1b8', mem: '#e6b84d', cat: '#3a3f44', ion: '#8e5bd6', green: '#2f9e6a', gray: '#b8c4cc', red: '#d0453a'
+};
+const HOT = new THREE.Color('#f0a35e'), HOTE = new THREE.Color('#c25a10');
+
+const renderer = new THREE.WebGLRenderer({ canvas: glc, antialias: true, alpha: true });
+renderer.setClearColor(0x000000, 0);
+const camera = new THREE.PerspectiveCamera(36, 1, 0.1, 800);
+camera.up.set(0, 0, 1); camera.position.set(10, -20, 12);
+const controls = new OrbitControls(camera, glc);
+controls.enableDamping = true; controls.dampingFactor = 0.08; controls.rotateSpeed = 0.7; controls.autoRotateSpeed = 0.9;
+
+let K = 1, PR = 1, VW = 0, VH = 0, VPR = 0;
+function fit() {
+  K = Math.min(innerWidth / W, innerHeight / H);
+  stage.style.transform = `translate(-50%,-50%) scale(${K})`;
+  PR = Math.min(2.5, (devicePixelRatio || 1) * K);
+}
+addEventListener('resize', fit);
+function sizeView() {
+  const w = mview.clientWidth, h = mview.clientHeight;
+  if (!w || !h) return false;
+  if (w !== VW || h !== VH || PR !== VPR) {
+    VW = w; VH = h; VPR = PR;
+    renderer.setPixelRatio(PR); renderer.setSize(w, h, false);
+    camera.aspect = w / h; camera.updateProjectionMatrix();
+  }
+  return true;
+}
+
+/* ================= 小工具 ================= */
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const smooth = t => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); };
+const ease = t => t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+const lerp = (a, b, t) => a + (b - a) * t;
+const fmt = (v, d = 2) => (Math.abs(v) < 1e-12 ? 0 : v).toFixed(d);
+const V3 = a => new THREE.Vector3(...a);
+function rng(seed) { let s = (seed >>> 0) || 1; return () => { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 4294967296; }; }
+
+function circleShape(r) { const s = new THREE.Shape(); s.absarc(0, 0, r, 0, TAU, false); return s; }
+function circlePath(x, y, r) { const p = new THREE.Path(); p.absarc(x, y, r, 0, TAU, true); return p; }
+function extrude(shape, w, seg = 48) { const g = new THREE.ExtrudeGeometry(shape, { depth: w, bevelEnabled: false, curveSegments: seg }); g.translate(0, 0, -w / 2); return g; }
+function cylZ(r, len, seg = 48, open = false) { return new THREE.CylinderGeometry(r, r, len, seg, 1, open).rotateX(Math.PI / 2); }
+function cylX(r, len, seg = 24) { return new THREE.CylinderGeometry(r, r, len, seg).rotateZ(Math.PI / 2); }
+
+/* ================= 零件系統（聚焦 / 高亮 / 爆炸） ================= */
+function part(S, name, { pos = [0, 0, 0], ex = [0, 0, 0], eg = 'main' } = {}) {
+  const root = new THREE.Group(), spin = new THREE.Group(); root.add(spin); root.position.set(...pos); S.world.add(root);
+  const p = { name, root, spin, base: V3(pos), ex: V3(ex), eg, mats: [], vis: 1, visT: 1, hot: 0, hotT: 0 };
+  S.parts[name] = p; if (!S.egs.includes(eg)) S.egs.push(eg); return p;
+}
+function addMesh(p, geo, color, o = {}) {
+  const fill = new THREE.MeshStandardMaterial({
+    color, transparent: true, opacity: o.op ?? 0.95, metalness: o.metal ?? 0.12, roughness: o.rough ?? 0.55,
+    side: o.side ?? THREE.FrontSide, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1, map: o.map || null,
+    emissive: o.emissive || '#000000'
+  });
+  const mesh = new THREE.Mesh(geo, fill);
+  if (o.pos) mesh.position.set(...o.pos); if (o.z !== undefined) mesh.position.z = o.z;
+  if (o.rz) mesh.rotation.z = o.rz;
+  (o.parent || p.spin).add(mesh);
+  const rec = { fill, base: new THREE.Color(color), op: fill.opacity, noDepth: !!o.noDepth };
+  if (o.noDepth) { fill.depthWrite = false; mesh.renderOrder = 2; }
+  if (o.edges !== false) {
+    const lg = new THREE.EdgesGeometry(geo, o.ang ?? 30);
+    const lm = new THREE.LineBasicMaterial({ color: o.edge || C.edge, transparent: true, opacity: o.eop ?? 0.7 });
+    mesh.add(new THREE.LineSegments(lg, lm));
+    rec.line = lm; rec.lbase = new THREE.Color(o.edge || C.edge); rec.lop = lm.opacity;
+  }
+  if (!o.free) p.mats.push(rec);
+  mesh.userData.rec = rec; return mesh;
+}
+function addObj(p, obj, mat, color, op = 1, parent) {
+  (parent || p.spin).add(obj);
+  const rec = mat.isLineBasicMaterial || mat.isLineDashedMaterial ? { line: mat, lbase: new THREE.Color(color), lop: op } : { fill: mat, base: new THREE.Color(color), op };
+  p.mats.push(rec); return obj;
+}
+function clearPart(p) {
+  for (const ch of [...p.spin.children]) { p.spin.remove(ch); ch.traverse(o => { o.geometry && o.geometry.dispose(); o.material && o.material.dispose && o.material.dispose(); }); }
+  p.mats = [];
+}
+function dashCircle(p, r, z, color, dash = .22) {
+  const pts = []; for (let i = 0; i <= 160; i++) { const a = i / 160 * TAU; pts.push(new THREE.Vector3(r * Math.cos(a), r * Math.sin(a), z)); }
+  const g = new THREE.BufferGeometry().setFromPoints(pts);
+  const m = new THREE.LineDashedMaterial({ color, dashSize: dash, gapSize: dash * .8, transparent: true });
+  const l = new THREE.Line(g, m); l.computeLineDistances(); return addObj(p, l, m, color, 1);
+}
+function arrow(p, from, dir, len, color, r = .09) {
+  const d = V3(dir).normalize(), g = new THREE.Group(); p.spin.add(g);
+  const sh = cylZ(r, len * .74, 16).rotateX(-Math.PI / 2); // 沿 +y
+  const cn = new THREE.ConeGeometry(r * 2.4, len * .26, 20);
+  const m1 = addMesh(p, sh, color, { edges: false, parent: g, op: 1 }); m1.position.y = len * .37;
+  const m2 = addMesh(p, cn, color, { edges: false, parent: g, op: 1 }); m2.position.y = len * .87;
+  g.position.set(...from); g.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d);
+  return g;
+}
+const match = (n, list) => list.some(f => f.endsWith('*') ? n.startsWith(f.slice(0, -1)) : n === f);
+function canvasTex(w, h, fn) {
+  const c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d'); fn(x, w, h);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
+}
+function jet(t) { t = clamp(t, 0, 1); return [clamp(1.5 - Math.abs(4 * t - 3), 0, 1), clamp(1.5 - Math.abs(4 * t - 2), 0, 1), clamp(1.5 - Math.abs(4 * t - 1), 0, 1)]; }
+
+//@@CONFIG_START（以下到 LIB_START：圖片與全域設定）
+/* 示意摘要版內容檔：P.-J. Chen, "Cross-system transfer learning with physics-informed neural networks for
+   anion exchange membrane water electrolyzer degradation prediction," Journal of the Chinese Institute of
+   Engineers (2026, published online 08 Jul 2026), pp. 1–13, DOI 10.1080/02533839.2026.2695050
+   ─ 可公開版：不含任何期刊原圖；圖表只用原文內文與表 2 寫出的數字重繪（長條寬度以 python 計算後寫入），
+     3D 為示意模型。原文圖與內文不一致處一律採內文數字。
+   用法：python make_deck.py deck_template.html content.js AEM衰退預測遷移學習_JCIE2026摘要.html --title "..." */
+
+const IMG = {};
+
+/* 網路架構（原文 §2.2、§3.1）：輸入 4 → Encoder 64-64-64（tanh）→ Domain Head 32 → 輸出端
+   權重＋偏差：Encoder 8,640、Head 2,179，再加物理參數 log k_deg 1 個 = 10,820（原文 §3.1，依架構驗算一致） */
+const MLP_LAYERS = [4, 64, 64, 64, 32, 3];
+
+/* AEM 單電池（一般結構示意；原文未描述電池結構；膜與觸媒層厚度放大，未依比例） */
+const DEF_LAYERS = [
+  { id: 'endA', label: '端板', type: 'plate', th: 1.0, color: C.steel, bolts: true },
+  { id: 'fpA', label: '陽極流道板', type: 'plate', th: .6, color: C.plate2 },
+  { id: 'ptlA', label: '陽極多孔傳輸層', type: 'porous', th: .42 },
+  { id: 'clA', label: '陽極觸媒層', sub: '觸媒活性 a(t)', type: 'disk', th: .12, color: C.cat, edge: '#22272b' },
+  { id: 'mem', label: '陰離子交換膜（AEM）', sub: '膜厚 δ(t)', type: 'film', th: .3, color: C.mem, edge: '#a07a1c', hot: true },
+  { id: 'clC', label: '陰極觸媒層', sub: '觸媒活性 a(t)', type: 'disk', th: .12, color: C.cat, edge: '#22272b' },
+  { id: 'ptlC', label: '陰極多孔傳輸層', type: 'porous', th: .42 },
+  { id: 'fpC', label: '陰極流道板', type: 'plate', th: .6, color: C.plate2, op: .55 },
+  { id: 'endC', label: '端板', type: 'plate', th: 1.0, color: C.steel, bolts: true }
+];
+/* OH⁻ 由陰極觸媒層穿過膜到陽極觸媒層（粒子為示意） */
+const DEF_PTC = { from: 'clC', to: 'clA', color: C.ion, n: 46, label: 'OH⁻ 由陰極穿過膜到陽極（示意）' };
+
+//@@LIB_START（以下到 DECK_START：場景與工具，通常不用改）
+const spongeTex = () => canvasTex(512, 512, (x, w, h) => {
+  x.fillStyle = '#c3ccd2'; x.fillRect(0, 0, w, h); const r = rng(5);
+  for (let i = 0; i < 2600; i++) { x.fillStyle = r() < .5 ? 'rgba(90,103,114,.55)' : 'rgba(255,255,255,.7)'; x.beginPath(); x.arc(r() * w, r() * h, .6 + r() * 2.2, 0, TAU); x.fill(); }
+});
+
+const mlpParams = L => L.slice(1).reduce((a, b, i) => a + L[i] * b + b, 0);
+const legend = (layers, extra = []) => `<div class="lg">${[...new Map(layers.map(l => [l.label, l])).values()].map(l => `<span><i style="background:${l.type === 'porous' ? '#c3ccd2' : (l.color || C.plate2)}"></i>${l.label}</span>`).join('')}${extra.map(([c, t]) => `<span><i style="background:${c}"></i>${t}</span>`).join('')}</div>`;
+
+const SCENES = {};
+
+/* =====================================================================
+   場景 stack：多層堆疊結構（可爆炸拆解、聚焦、粒子流）
+   sopt：{ layers, ptc, gap }
+   ===================================================================== */
+SCENES.stack = (o) => {
+  const LAY = o.layers || (typeof DEF_LAYERS !== 'undefined' ? DEF_LAYERS : []), R = 8, mid = (LAY.length - 1) / 2, PT = o.ptc === undefined ? null : o.ptc;
+  const labels = {};
+  LAY.forEach((l, i) => {
+    const sq = l.type === 'plate' || l.type === 'film', c = sq ? 9.2 : R * .72, right = i % 2 === 0;
+    labels[l.id] = { p: l.id, at: [right ? c : -c, -c, 0], t: l.label || l.id, s: l.sub, dx: right ? 60 : -60, dy: ((i % 3) - 1) * 24, hot: !!l.hot };
+  });
+  if (PT && PT.label) labels.ptc = { p: 'ptc', at: [0, 0, 0], t: PT.label, dx: 150, dy: -40 };
+  return {
+    params: { ptc: 0 },
+    camScale: 1,
+    build(S) {
+      const tot = LAY.reduce((a, l) => a + l.th, 0), sp = spongeTex(); let z = -tot / 2;
+      LAY.forEach((l, i) => {
+        const zc = z + l.th / 2; z += l.th;
+        const p = part(S, l.id, { pos: [0, 0, zc], ex: [0, 0, (i - mid) * (o.gap || 1.75)] });
+        const col = l.color || C.plate2, edge = l.edge || C.edge;
+        if (l.type === 'plate') {
+          addMesh(p, new THREE.BoxGeometry(19, 19, l.th), col, { metal: .3, rough: .45, op: l.op ?? .95, edge });
+          if (l.bolts) for (const [x, y] of [[-8.3, -8.3], [8.3, -8.3], [8.3, 8.3], [-8.3, 8.3]]) addMesh(p, cylZ(.55, l.th + .3, 24), C.dark, { pos: [x, y, 0], edges: false });
+        } else if (l.type === 'porous') addMesh(p, cylZ(R, l.th, 96), '#ffffff', { map: sp, op: l.op ?? .96, edge: '#6f7d87' });
+        else if (l.type === 'disk') addMesh(p, cylZ(R, l.th, 96), col, { op: l.op ?? .95, edge });
+        else addMesh(p, new THREE.BoxGeometry(17.5, 17.5, l.th), col, { op: l.op ?? .7, edge });
+      });
+      S.pk = [];
+      if (PT) {
+        const pp = part(S, 'ptc'), r = rng(3), g = new THREE.SphereGeometry(.16, 14, 10);
+        for (let i = 0; i < (PT.n || 46); i++) {
+          const m = addMesh(pp, g, PT.color || C.ion, { edges: false, op: 1 }), a = r() * TAU, rr = Math.sqrt(r()) * (R - 1.2);
+          S.pk.push({ m, x: rr * Math.cos(a), y: rr * Math.sin(a), ph: r() });
+        }
+      }
+      S.t = 0;
+    },
+    update(S, dt) {
+      S.t += dt; if (!PT) return;
+      const P = S.parts, z0 = P[PT.from].root.position.z, z1 = P[PT.to].root.position.z;
+      for (const q of S.pk) { const f = (S.t * .35 + q.ph) % 1; q.m.position.set(q.x, q.y, lerp(z0, z1, f)); q.m.scale.setScalar(Math.max(.001, S.params.ptc)); }
+    },
+    labels,
+  };
+};
+
+/* =====================================================================
+   場景 pipe：逐案 CFD vs. 代理模型先篩選（流程示意）
+   sopt：{ n（≤100）, solveSec（單案求解秒數，未知填 null）, dlSub }
+   param mode：idle → trad → dl → verify → loop
+   ===================================================================== */
+SCENES.pipe = (o) => {
+  const N = Math.min(100, o.n || 100), G = (cx, cy, i, n = 10, sp = .5) => [cx + ((i % n) - (n - 1) / 2) * sp, cy + ((n - 1) / 2 - Math.floor(i / n)) * sp];
+  const DS = [-7.4, 0], CM = [0, 3.1], DL = [0, -3.1], RS = [7.4, 0], VF = [3.6, 3.1], DB = [-3.6, -3.1];
+  const LOOP = [[VF[0], VF[1] + .8, .3], [2, 6.2, 2.4], [-3.4, 5.6, 2.6], [-4.6, 0, 2.6], [DB[0], DB[1], 1.6]];
+  const r = rng(11), score = Array.from({ length: N }, () => r());
+  const rank = score.map((s, i) => i).sort((a, b) => score[a] - score[b]); const rk = []; rank.forEach((i, j) => rk[i] = j);
+  const hop = (a, b, u, h = 1.4) => [lerp(a[0], b[0], u), lerp(a[1], b[1], u), lerp(a[2] ?? .1, b[2] ?? .1, u) + h * Math.sin(Math.PI * u)];
+  const curvePt = (w, from) => { const pts = [from, ...LOOP], f = w * (pts.length - 1), k = Math.min(pts.length - 2, Math.floor(f)), u = f - k; return [0, 1, 2].map(j => lerp(pts[k][j], pts[k + 1][j], u)); };
+  const sec = typeof o.solveSec === 'number' ? o.solveSec : null;
+  return {
+    params: { mode: 'idle' },
+    ro: [
+      { l: '單一案例求解時間', f: () => sec === null ? '〔待填〕' : String(sec), u: sec === null ? '' : 's' },
+      { l: '已完成 CFD 案例', f: S => S.done, u: '件', hi: true },
+      { l: '累計求解時間', f: S => sec === null ? '—' : fmt(S.done * sec / 3600, 1), u: 'h' },
+    ],
+    onParam(S, k) { if (k === 'mode') S.t = 0; },
+    build(S) {
+      const dp = part(S, 'data');
+      const mat = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: .5, transparent: true });
+      S.tiles = new THREE.InstancedMesh(new THREE.BoxGeometry(.4, .4, .16), mat, N);
+      S.tiles.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(N * 3), 3);
+      dp.spin.add(S.tiles); dp.mats.push({ fill: mat, base: new THREE.Color('#ffffff'), op: 1 });
+      addMesh(dp, new THREE.BoxGeometry(5.4, 5.4, .06), '#ffffff', { pos: [DS[0], DS[1], -.08], op: .7, edge: '#9db3a8' });
+      const cp = part(S, 'comsol', { pos: [...CM, .9] });
+      addMesh(cp, new THREE.BoxGeometry(2.4, 2.4, 1.8), '#3f78ad', { op: .9, edge: '#1d3f60' });
+      addMesh(cp, new THREE.BoxGeometry(2.0, 2.0, .05), '#d9e7f3', { pos: [0, 0, .93], edges: false });
+      const lp = part(S, 'dl', { pos: [...DL, .9] });
+      addMesh(lp, new THREE.BoxGeometry(2.4, 2.4, 1.8), C.accent, { op: .92, edge: '#8a4510' });
+      for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) addMesh(lp, new THREE.SphereGeometry(.16, 12, 8), '#fff', { pos: [-.6 + i * .6, -.6 + j * .6, .95], edges: false });
+      const bp = part(S, 'db', { pos: [...DB, .7] });
+      addMesh(bp, cylZ(1.0, 1.4, 40), '#7d9a8a', { op: .9, edge: '#3d5a4a' });
+      for (const z of [-.25, .25]) addMesh(bp, new THREE.TorusGeometry(1.0, .04, 8, 48), '#3d5a4a', { pos: [0, 0, z], edges: false });
+      arrow(bp, [1.1, 0, 0], [1, 0, 0], 1.2, '#3d5a4a', .07);
+      const rp = part(S, 'rank'); addMesh(rp, new THREE.BoxGeometry(5.4, 5.4, .06), '#ffffff', { pos: [RS[0], RS[1], -.08], op: .7, edge: '#9db3a8' });
+      const vp = part(S, 'ver'); addMesh(vp, new THREE.BoxGeometry(2.8, 1.2, .06), '#ffffff', { pos: [VF[0], VF[1], -.08], op: .85, edge: C.green });
+      const lo = part(S, 'loop'); const curve = new THREE.CatmullRomCurve3(LOOP.map(V3));
+      addMesh(lo, new THREE.TubeGeometry(curve, 90, .07, 8), C.green, { edges: false, op: .9 });
+      S.lo = lo; S.db = bp; S.t = 0; S.done = 0; S.cur = Array.from({ length: N }, (_, i) => [...G(...DS, i), .1]);
+    },
+    update(S, dt) {
+      S.t += dt; const m = S.params.mode, t = S.t, M = new THREE.Matrix4(), col = new THREE.Color();
+      const base = new THREE.Color('#9fb6c9'), good = new THREE.Color('#2f9e6a'), bad = new THREE.Color('#c9d3da'), done = new THREE.Color('#3f78ad');
+      S.lo.alpha = m === 'loop' ? 1 : 0; S.db.alpha = m === 'idle' || m === 'trad' ? 0 : 1;
+      let solved = 0;
+      for (let i = 0; i < N; i++) {
+        let p = [...G(...DS, i), .1], sc = 1; col.copy(base);
+        if (m === 'trad') {
+          const s0 = i < 6 ? i * 1.1 : 6.6 + (i - 6) * .16, d = i < 6 ? 1.05 : .5, u = (t - s0) / d, end = [...G(...RS, i), .1];
+          if (u >= 1) { p = end; col.copy(done); solved++; }
+          else if (u > 0) { const c = [...CM, 1.9]; p = u < .45 ? hop(p, c, u / .45) : u < .6 ? c : hop(c, end, (u - .6) / .4); col.copy(u < .5 ? base : done); }
+        } else if (m !== 'idle') {
+          const s0 = i * .022, u = m === 'dl' ? (t - s0) / .9 : 1, tg = [...G(...RS, rk[i]), .1], c = [...DL, 1.9];
+          if (u >= 1) { p = tg; col.copy(bad).lerp(good, Math.pow(1 - score[i], 3)); }
+          else if (u > 0) { p = u < .5 ? hop(p, c, u / .5) : hop(c, tg, (u - .5) / .5); if (u >= .5) col.copy(bad).lerp(good, Math.pow(1 - score[i], 3)); }
+          if (m !== 'dl') {
+            if (rk[i] < 5) {
+              const v = m === 'verify' ? clamp((t - rk[i] * .35) / 1.4, 0, 1) : 1, vt = [VF[0] - 1 + rk[i] * .5, VF[1], .1], c2 = [...CM, 1.9];
+              if (v > 0) p = v < .5 ? hop(tg, c2, v / .5) : hop(c2, vt, (v - .5) / .5);
+              col.copy(good);
+              if (m === 'loop') { const w = clamp((t - .3 - rk[i] * .2) / 1.8, 0, 1); if (w > 0) { p = curvePt(w, vt); sc = 1 - smooth((w - .85) / .15); } }
+            } else col.lerp(bad, .55);
+          }
+        }
+        const q = S.cur[i]; for (let k = 0; k < 3; k++) q[k] += (p[k] - q[k]) * Math.min(1, dt * 9);
+        M.makeScale(sc + .001, sc + .001, sc + .001).setPosition(q[0], q[1], q[2]); S.tiles.setMatrixAt(i, M); S.tiles.setColorAt(i, col);
+      }
+      S.done = m === 'trad' ? solved : m === 'verify' || m === 'loop' ? Math.min(5, Math.floor(clamp((t - .7) / .35 + 1, 0, 5))) : 0;
+      S.tiles.instanceMatrix.needsUpdate = true; S.tiles.instanceColor.needsUpdate = true;
+    },
+    labels: {
+      data: { p: 'data', at: [DS[0], DS[1] + 2.7, .1], t: o.dataT || '大量設計案例', s: '每一組都需要評估', dx: -20, dy: -60 },
+      comsol: { p: 'comsol', at: [0, 0, .9], t: 'CFD 逐案模擬', s: '建模 → 網格 → 求解 → 後處理', dx: -60, dy: -70, hot: true },
+      dl: { p: 'dl', at: [0, 0, .9], t: '代理模型', s: o.dlSub || '輸入特徵 → 預測目標值', dx: 50, dy: 70, hot: true },
+      db: { p: 'db', at: [0, 0, .7], t: '訓練資料庫', s: '既有 CFD 案例訓練模型', dx: -60, dy: 70 },
+      rank: { p: 'rank', at: [RS[0] + 1.3, RS[1] - 2.7, .1], t: '依預測值排序', s: '綠色＝預測表現較佳', dx: 10, dy: 50 },
+      ver: { p: 'ver', at: [VF[0] + 1.4, VF[1], .1], t: '少量候選送回 CFD 模擬複驗', dx: 30, dy: -70, hot: true },
+      loop: { p: 'loop', at: [-1, 6, 2.5], t: '複驗結果加入資料庫', s: '資料循環，逐步擴充', dx: -40, dy: -40 },
+      done: { p: 'rank', at: [RS[0] + 1.3, RS[1] + 2.7, .1], t: '已完成 CFD 的案例', dx: 10, dy: -60 },
+    },
+  };
+};
+
+/* =====================================================================
+   場景 mlp：多層感知器與正則化策略
+   sopt：{ layers, act, inT, outT, dropRate }
+   param：pulse（前向傳遞動畫 0/1）、strat（none｜l1｜l2｜l1l2｜drop｜l2drop）
+   ===================================================================== */
+SCENES.mlp = (o) => {
+  const LAY = o.layers || (typeof MLP_LAYERS !== 'undefined' ? MLP_LAYERS : [8, 16, 1]), NL = LAY.length, XS = LAY.map((_, l) => -6.4 + 12.8 * l / (NL - 1));
+  const zOf = (n, i) => { const sp = n > 1 ? Math.min(.8, 8.4 / (n - 1)) : 0; return (i - (n - 1) / 2) * sp; };
+  const DR = o.dropRate ?? .05, act = o.act || 'ReLU', hm = Math.max(1, Math.floor((NL - 1) / 2)), eL = Math.min(1, NL - 2);
+  const labels = {
+    in: { p: 'L0', at: [XS[0], 0, zOf(LAY[0], LAY[0] - 1)], t: '輸入層 ' + LAY[0], s: o.inT || '〔輸入特徵說明〕', dx: -30, dy: -60 },
+    out: { p: 'L' + (NL - 1), at: [XS[NL - 1], 0, 0], t: '輸出 ' + LAY[NL - 1], s: o.outT || '〔輸出說明〕', dx: 20, dy: 60, hot: true },
+    l1: { p: 'E' + eL, at: [(XS[eL] + XS[eL + 1]) / 2, 0, 2.5], t: 'L1：小權重被壓成 0', s: '連線變稀疏', dx: -30, dy: -90, hot: true },
+    l2: { p: 'E' + eL, at: [(XS[eL] + XS[eL + 1]) / 2, 0, 2.5], t: 'L2：所有權重整體縮小', s: '連線變淡', dx: -30, dy: -90, hot: true },
+    dr: { p: 'L' + hm, at: [XS[hm], 0, 0], t: 'Dropout ' + DR, s: '訓練時隨機停用少數神經元', dx: 40, dy: 100, hot: true },
+  };
+  for (let l = 1; l < NL - 1; l++) labels['h' + l] = { p: 'L' + l, at: [XS[l], 0, zOf(LAY[l], LAY[l] - 1)], t: '隱藏層 ' + LAY[l], s: act, dx: l % 2 ? -20 : 20, dy: -50 - (l % 2) * 10 };
+  return {
+    params: { pulse: 0, strat: 'none' },
+    camScale: 1,
+    ro: [
+      { l: '網路架構', f: () => LAY.join('-'), u: '' },
+      { l: '可訓練參數', f: () => mlpParams(LAY).toLocaleString(), u: '個', hi: true },
+      ...(o.reg === false ? [{ l: '活化函數', f: () => act, u: '' }] : [{ l: '目前策略', f: S => ({ none: 'No Reg', l1: 'L1', l2: 'L2', l1l2: 'L1+L2', drop: 'Dropout', l2drop: 'L2+Dropout' })[S.params.strat], u: '' }]),
+    ],
+    /* sopt.reg = false：不展示正則化（隱藏策略切換鈕與 L1/L2/Dropout 讀數） */
+    controls: o.reg === false ? [] : [{ type: 'seg', key: 'strat', opts: [['none', 'No Reg'], ['l1', 'L1'], ['l2', 'L2'], ['l1l2', 'L1+L2'], ['drop', 'Dropout'], ['l2drop', 'L2+Drop']] }],
+    build(S) {
+      const r = rng(21); S.neu = []; S.edges = [];
+      LAY.forEach((n, l) => {
+        const p = part(S, 'L' + l), rad = n > 16 ? .12 : .19; const arr = [];
+        for (let i = 0; i < n; i++) { const m = addMesh(p, new THREE.SphereGeometry(rad, 16, 12), l === 0 ? '#5c7f9e' : l === NL - 1 ? C.accent : '#86aacb', { edges: false, op: 1, free: true }); m.position.set(XS[l], 0, zOf(n, i)); arr.push(m); }
+        S.neu.push(arr);
+      });
+      for (let l = 0; l < NL - 1; l++) {
+        const a = LAY[l], b = LAY[l + 1], pos = [], w = [];
+        for (let i = 0; i < a; i++) for (let j = 0; j < b; j++) { pos.push(XS[l], 0, zOf(a, i), XS[l + 1], 0, zOf(b, j)); const g = (r() + r() + r() - 1.5) / 1.5; w.push({ i, j, w: g }); }
+        const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+        const col = new Float32Array(pos.length); g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+        const m = new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, opacity: .8 });
+        const p = part(S, 'E' + l); addObj(p, new THREE.LineSegments(g, m), m, '#ffffff', .8);
+        S.edges.push({ g, col, w, a, b });
+      }
+      S.t = 0; S.drop = new Set(); S.dt = 0;
+    },
+    update(S, dt) {
+      const p = S.params; S.t += dt; S.dt += dt;
+      const st = p.strat, L1 = st === 'l1' || st === 'l1l2', L2 = st === 'l2' || st === 'l1l2' || st === 'l2drop', DO = st === 'drop' || st === 'l2drop';
+      if (S.dt > .7) { S.dt = 0; S.drop.clear(); if (DO) { const r = rng(Math.floor(S.t * 10)); for (let l = 1; l < NL - 1; l++) for (let i = 0; i < LAY[l]; i++) if (r() < DR) S.drop.add(l + ':' + i); } }
+      const lo = new THREE.Color('#e6edf1'), hi = new THREE.Color('#1f4f7c'), neg = new THREE.Color('#c25a10'), tmp = new THREE.Color();
+      const wave = p.pulse ? (S.t * 1.6) % (NL + 1) : -9;
+      S.edges.forEach((E, l) => {
+        let k = 0;
+        for (const e of E.w) {
+          let a = Math.abs(e.w); if (L1 && a < .35) a = 0; else if (L1) a -= .2; if (L2) a *= .55;
+          if (S.drop.has(l + ':' + e.i) || S.drop.has((l + 1) + ':' + e.j)) a = 0;
+          const pul = Math.exp(-((wave - l - .5) ** 2) / .08);
+          tmp.copy(lo).lerp(e.w < 0 ? neg : hi, clamp(a * .85 + pul * .35, 0, 1));
+          for (let v = 0; v < 2; v++) { E.col[k++] = tmp.r; E.col[k++] = tmp.g; E.col[k++] = tmp.b; }
+        }
+        E.g.attributes.color.needsUpdate = true;
+      });
+      S.neu.forEach((arr, l) => arr.forEach((m, i) => {
+        const off = S.drop.has(l + ':' + i), pul = Math.exp(-((wave - l) ** 2) / .06), r = m.userData.rec;
+        r.fill.color.copy(r.base).lerp(new THREE.Color(C.accent), pul * .9); r.fill.opacity = off ? .12 : 1; m.scale.setScalar(1 + pul * .5);
+      }));
+    },
+    labels,
+  };
+};
+
+/* =====================================================================
+   場景 cv：資料切分、k-fold 交叉驗證與重複 Runs
+   sopt：{ n, test, k, runs }（預設取上方 CV 設定）
+   param mode：split → fold → final → runs；fold、run、auto
+   ===================================================================== */
+SCENES.cv = (o) => {
+  const cvd = typeof CV !== 'undefined' ? CV : { n: 100, test: 20, k: 4, runs: 100 }, n = o.n || cvd.n, test = o.test ?? cvd.test, k = o.k || cvd.k, runs = o.runs || cvd.runs, nt = n - test, per = Math.ceil(nt / k);
+  const cols = 5, rows = Math.ceil(per / cols), rowsT = Math.ceil(test / cols), fw = 3.5, fh = Math.max(rows, rowsT) * .66 + .26, stepX = 3.7;
+  const span = (k - 1) * stepX + 1.2 + stepX, x0 = -span / 2 + .4;
+  const FX = Array.from({ length: k }, (_, i) => x0 + i * stepX), TX = FX[k - 1] + stepX + 1.2;
+  const slot = (cx, s, rr) => [cx + ((s % cols) - (cols - 1) / 2) * .66, ((Math.floor(s / cols)) - (rr - 1) / 2) * -.66];
+  const labels = {
+    tv: { p: 'frames', at: [(FX[0] + FX[k - 1]) / 2, fh / 2, 0], t: 'Train + Validation', s: `前 ${nt} 筆`, dx: -10, dy: -70 },
+    te: { p: 'frames', at: [TX, fh / 2, 0], t: '固定 Test', s: `後 ${test} 筆`, dx: 10, dy: -70 },
+    val: { p: 'tiles', at: S => [FX[(S.params.fold || 1) - 1], 0, .5], t: `這一折做驗證（${per} 筆）`, s: `其餘 ${nt - per} 筆訓練`, dx: 30, dy: -110, hot: true },
+    model: { p: 'model', at: [0, 0, .8], t: `Final：用 ${nt} 筆重新訓練`, s: '再對固定 Test 計算指標', dx: 40, dy: -40, hot: true },
+  };
+  FX.forEach((x, i) => labels['f' + (i + 1)] = { p: 'frames', at: [x, -fh / 2, 0], t: 'F' + (i + 1), dx: -10, dy: 40 });
+  return {
+    discrete: ['run', 'fold'],
+    params: { mode: 'split', fold: 0, auto: false, run: 1 },
+    ro: [
+      { l: 'Run', f: S => S.params.run, u: '/ ' + runs, hi: true },
+      { l: '驗證 Fold', f: S => S.params.fold ? 'F' + S.params.fold : '—', u: '' },
+      { l: '每 Fold', f: () => `${nt - per} / ${per}`, u: 'Train/Val' },
+      { l: '每策略訓練次數', f: () => String(runs * (k + 1)), u: '次' },
+    ],
+    onParam(S, key, v) { if (key === 'run') this.perm(S, v); if (key === 'mode') S.t = 0; },
+    perm(S, run) { const r = rng(42 + run * 31), a = Array.from({ length: nt }, (_, i) => i); for (let i = nt - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } S.slot = []; a.forEach((c, s) => S.slot[c] = s); },
+    build(S) {
+      const tp = part(S, 'tiles');
+      const mat = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: .5, transparent: true });
+      S.im = new THREE.InstancedMesh(new THREE.BoxGeometry(.56, .56, .18), mat, n);
+      S.im.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(n * 3), 3);
+      tp.spin.add(S.im); tp.mats.push({ fill: mat, base: new THREE.Color('#fff'), op: 1 });
+      const fp = part(S, 'frames');
+      FX.forEach(x => addMesh(fp, new THREE.BoxGeometry(fw, fh, .04), '#ffffff', { pos: [x, 0, -.12], op: .8, edge: '#9db3a8' }));
+      addMesh(fp, new THREE.BoxGeometry(fw, fh, .04), '#eef1f3', { pos: [TX, 0, -.12], op: .9, edge: '#7d8f9b' });
+      const mp = part(S, 'model', { pos: [(FX[0] + TX) / 2 + .6, fh / 2 + 3, 1.2] }); addMesh(mp, new THREE.IcosahedronGeometry(.8, 1), C.accent, { op: .92, edge: '#8a4510' }); S.mp = mp;
+      this.perm(S, 1); S.cur = Array.from({ length: n }, () => [0, 0, 0]); S.t = 0; S.ft = 0;
+    },
+    update(S, dt) {
+      const p = S.params; S.t += dt;
+      if (p.auto) { S.ft += dt; if (p.mode === 'fold' && S.ft > 1.4) { S.ft = 0; setParam(S, 'fold', p.fold % k + 1, true); } if (p.mode === 'runs' && S.ft > (p.run < 6 ? .9 : .12)) { S.ft = 0; if (p.run < runs) setParam(S, 'run', p.run + 1, true); } }
+      const M = new THREE.Matrix4(), col = new THREE.Color(), tr = new THREE.Color('#86aacb'), va = new THREE.Color(C.accent), te = new THREE.Color('#b8c4cc'), ok = new THREE.Color('#2f9e6a'), dim = new THREE.Color('#dfe6ea');
+      for (let c = 0; c < n; c++) {
+        let pos, z = 0;
+        if (c >= nt) { pos = slot(TX, c - nt, rowsT); col.copy(p.mode === 'final' ? ok : te); if (p.mode === 'fold' || p.mode === 'runs') col.lerp(dim, .5); }
+        else {
+          const s = S.slot[c], f = Math.min(k - 1, Math.floor(s / per)); pos = slot(FX[f], s - f * per, rows);
+          col.copy(tr); if ((p.mode === 'fold' || p.mode === 'runs') && p.fold === f + 1) { col.copy(va); z = .35; }
+        }
+        const q = S.cur[c]; q[0] += (pos[0] - q[0]) * Math.min(1, dt * 7); q[1] += (pos[1] - q[1]) * Math.min(1, dt * 7); q[2] += (z - q[2]) * Math.min(1, dt * 7);
+        M.makeTranslation(q[0], q[1], q[2]); S.im.setMatrixAt(c, M); S.im.setColorAt(c, col);
+      }
+      S.im.instanceMatrix.needsUpdate = true; S.im.instanceColor.needsUpdate = true;
+      S.mp.alpha = p.mode === 'final' ? 1 : 0; S.mp.spin.rotation.z += dt * .8;
+    },
+    labels,
+  };
+};
+
+/* =====================================================================
+   場景 serp：蛇形流道（幾何、沿程壓力色、流動粒子、A-A 截面）
+   sopt：{ n 彎道數（預設 4）, W, D 初始寬、深（mm）, k mm→場景比例（預設 1.4）, L 直線段長（示意，未依比例）}
+   param：W、D（mm，可動畫）、pc 壓力色（0–1）、flow 流動粒子（0–1）、sec A-A 截面（0–1）
+   標籤：in out str bend sec pin pout
+   ===================================================================== */
+SCENES.serp = (o) => {
+  const N = o.n ?? 4, P = N + 1, k = o.k || 1.4, pitch = o.pitch || 3.4, R = pitch / 2, L = o.L || 12, T = 2.4;
+  const xs = i => (i - N / 2) * pitch, seg = L + Math.PI * R, tot = P * L + N * Math.PI * R;
+  const pw = P * pitch + 1.2, ph = L + 2 * R + 1.6, xOut = xs(N), yOut = N % 2 === 0 ? -L / 2 : L / 2;
+  /* 中心線：直線段 NS 段、彎道 NB 段；每段記錄中心、切線、長度、沿程位置 s（0＝入口，1＝出口） */
+  const NS = 8, NB = 24, cells = [], line = [];
+  for (let i = 0; i < P; i++) {
+    const down = i % 2 === 0, x = xs(i), y0 = down ? L / 2 : -L / 2, dir = down ? -1 : 1;
+    for (let j = 0; j < NS; j++) cells.push({ x, y: y0 + dir * L * (j + .5) / NS, tx: 0, ty: dir, len: L / NS * 1.02, s: (i * seg + L * (j + .5) / NS) / tot, bend: false });
+    for (let j = 0; j <= 30; j++) line.push([x, y0 + dir * L * j / 30]);
+    if (i < N) {
+      const yb = down ? -L / 2 : L / 2, cx = x + R, arc = a => [cx + R * Math.cos(a), yb + R * Math.sin(a)];
+      const aAt = u => down ? Math.PI + Math.PI * u : Math.PI - Math.PI * u;
+      for (let j = 0; j < NB; j++) {
+        const a = aAt((j + .5) / NB), [px, py] = arc(a), t = down ? [-Math.sin(a), Math.cos(a)] : [Math.sin(a), -Math.cos(a)];
+        cells.push({ x: px, y: py, tx: t[0], ty: t[1], len: Math.PI * R / NB * 1.1, s: (i * seg + L + Math.PI * R * (j + .5) / NB) / tot, bend: true });
+      }
+      for (let j = 1; j < 24; j++) line.push(arc(aAt(j / 24)));
+    }
+  }
+  const cum = [0]; for (let i = 1; i < line.length; i++) cum.push(cum[i - 1] + Math.hypot(line[i][0] - line[i - 1][0], line[i][1] - line[i - 1][1]));
+  const posAt = u => {
+    const d = u * cum[cum.length - 1]; let i = 1; while (i < cum.length - 1 && cum[i] < d) i++;
+    const a = line[i - 1], b = line[i], f = (d - cum[i - 1]) / Math.max(1e-6, cum[i] - cum[i - 1]), l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+    return [lerp(a[0], b[0], f), lerp(a[1], b[1], f), (b[0] - a[0]) / l, (b[1] - a[1]) / l];
+  };
+  const b0 = cells.find(c => c.bend && c.s > (L + Math.PI * R / 2) / tot - .01), mid = cells[Math.min(cells.length - 1, 2 * (NS + NB) + NS / 2)];
+  return {
+    params: { W: o.W ?? 1.0, D: o.D ?? .5, pc: 0, flow: 0, sec: 0 },
+    camScale: 1,
+    ro: [
+      { l: '寬度 W', f: S => fmt(S.params.W, 2), u: 'mm' },
+      { l: '深度 D', f: S => fmt(S.params.D, 2), u: 'mm' },
+      { l: '水力直徑 Dh', f: S => fmt(2 * S.params.W * S.params.D / (S.params.W + S.params.D), 3), u: 'mm', hi: true },
+      { l: '寬深比 W/D', f: S => fmt(S.params.W / S.params.D, 2), u: '' },
+    ],
+    build(S) {
+      const pl = part(S, 'plate');
+      addMesh(pl, new THREE.BoxGeometry(pw, ph, T), C.steel, { pos: [0, 0, -T / 2], op: .22, noDepth: true, edge: '#7d8f9b', eop: .55 });
+      const box = new THREE.BoxGeometry(1, 1, 1), ps = part(S, 'str'), pb = part(S, 'bend');
+      S.cells = cells.map(c => { const m = addMesh(c.bend ? pb : ps, box, o.color || '#3d86d6', { edges: false, op: .97, pos: [c.x, c.y, 0] }); m.rotation.z = Math.atan2(c.ty, c.tx) - Math.PI / 2; return { ...c, m }; });
+      const po = part(S, 'ports');
+      addMesh(po, new THREE.SphereGeometry(.42, 20, 14), C.green, { pos: [xs(0), L / 2, .35], edges: false, op: 1 });
+      addMesh(po, new THREE.SphereGeometry(.42, 20, 14), C.red, { pos: [xOut, yOut, .35], edges: false, op: 1 });
+      const sc = part(S, 'sec');
+      addMesh(sc, new THREE.BoxGeometry(pw + .5, .05, T + .4), C.accent, { pos: [0, 0, -T / 2], op: .3, edge: C.accent, noDepth: true });
+      const fp = part(S, 'flow'), r = rng(7), g = new THREE.SphereGeometry(.13, 12, 8); S.pk = [];
+      for (let i = 0; i < 80; i++) S.pk.push({ m: addMesh(fp, g, '#ffffff', { edges: false, op: 1 }), ph: r(), off: (r() - .5) * .55 });
+      S.t = 0; S.cs = new THREE.Color(o.color || '#3d86d6'); S.cj = new THREE.Color();
+    },
+    update(S, dt) {
+      const p = S.params; S.t += dt; const w = p.W * k, d = p.D * k, lb = (R + w / 2) * Math.PI / NB * 1.06;
+      S.parts.sec.alpha = p.sec;
+      for (const c of S.cells) {
+        c.m.scale.set(w, c.bend ? lb : c.len, d); c.m.position.z = -d / 2;
+        const [r, g, b] = jet(1 - c.s); S.cj.setRGB(r, g, b, THREE.SRGBColorSpace); c.m.userData.rec.base.copy(S.cs).lerp(S.cj, p.pc);
+      }
+      for (const q of S.pk) { const [x, y, tx, ty] = posAt((S.t * .05 + q.ph) % 1); q.m.position.set(x - ty * q.off * w, y + tx * q.off * w, .14); q.m.scale.setScalar(Math.max(.001, p.flow)); }
+    },
+    labels: {
+      in: { p: 'ports', at: [xs(0), L / 2, .35], t: 'Inlet', s: '均勻入口速度（對應流量 Q）', dx: -40, dy: -60 },
+      out: { p: 'ports', at: [xOut, yOut, .35], t: 'Outlet', s: '出口表壓 0 Pa', dx: 50, dy: 50 },
+      str: { p: 'str', at: [mid.x, mid.y, 0], t: '直線段', s: '主要損失：管壁摩擦', dx: 40, dy: -70 },
+      bend: { p: 'bend', at: [b0.x, b0.y, 0], t: '180° 彎道', s: '次要損失：N × K_bend', dx: -50, dy: 60, hot: true },
+      sec: { p: 'sec', at: [pw / 2 + .25, 0, 0], t: 'A-A 截面', s: '寬 W × 深 D', dx: 50, dy: -40, hot: true },
+      pin: { p: 'str', at: [xs(0), L / 2 - .5, 0], t: '入口：壓力最高', dx: -60, dy: 40 },
+      pout: { p: 'str', at: [xOut, yOut + (yOut < 0 ? .5 : -.5), 0], t: '出口：壓力最低', dx: 40, dy: -50 },
+    },
+  };
+};
+
+/* 每個場景都可用 sopt.lab 覆寫標籤文字，例：sopt: { lab: { db: { t: '新標題', s: '新說明' } } } */
+for (const key of Object.keys(SCENES)) {
+  const make = SCENES[key];
+  SCENES[key] = (o = {}) => { const sc = make(o); if (o.lab) for (const id in o.lab) sc.labels[id] = { ...(sc.labels[id] || {}), ...o.lab[id] }; return sc; };
+}
+
+/* 製作輔助：用滑鼠把 3D 模型轉到想要的角度後按 C，
+   目前鏡頭會以「cam: [...], tgt: [...]」格式印在主控台並複製到剪貼簿，可直接貼進 step（已扣除 camScale）。 */
+addEventListener('keydown', e => {
+  if ((e.key !== 'c' && e.key !== 'C') || e.ctrlKey || e.metaKey || e.altKey) return;
+  const S = window.__deck && window.__deck.cur; if (!S || !S.scene) return;
+  const k = S.camScale || 1, t = controls.target, r = v => +v.toFixed(1);
+  const cam = camera.position.toArray().map((v, i) => r(t.getComponent(i) + (v - t.getComponent(i)) / k)), tgt = t.toArray().map(r);
+  const txt = `cam: [${cam.join(', ')}], tgt: [${tgt.join(', ')}]`;
+  console.log(txt); if (navigator.clipboard) navigator.clipboard.writeText(txt).catch(() => { });
+});
+
+/* =====================================================================
+   版面小工具
+   pt(顯現步驟, 粗體標題, 說明, 高亮步驟)　fig(圖, 圖說, 顯現步驟, style)　PH('名稱')＝灰色佔位圖
+   ===================================================================== */
+const pt = (s, b, t, on) => `<div class="pt" data-s="${s}"${on !== undefined ? ` data-on="${on}"` : ''}><b>${b}</b>${t ? `<span>${t}</span>` : ''}</div>`;
+const PH = t => 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="640" height="480" viewBox="0 0 640 480"><rect width="640" height="480" fill="#eef2f4"/><circle cx="320" cy="240" r="190" fill="#dfe7ec" stroke="#9fb3c0" stroke-width="3" stroke-dasharray="10 8"/><text x="320" y="232" text-anchor="middle" font-family="Microsoft JhengHei,sans-serif" font-size="30" font-weight="700" fill="#5f707a">${t}</text><text x="320" y="276" text-anchor="middle" font-family="Microsoft JhengHei,sans-serif" font-size="22" fill="#8a9aa4">（圖位：在 IMG 填入圖檔路徑）</text></svg>`);
+const fig = (src, cap, s, style = '') => `<div class="fig grow"${s !== undefined ? ` data-s="${s}"` : ''} style="${style}"><div class="im"><img src="${src}"></div>${cap ? `<div class="cap">${cap}</div>` : ''}</div>`;
+const num = v => typeof v === 'number';
+const CMPV = (() => {
+  if (typeof CMP === 'undefined') return { ok: false, w: 100, wb: 100, pct: null, eq: '', bt: '〔請填入〕', xt: '〔請填入〕' };
+  const b = CMP.base.v, x = CMP.next.v, ok = num(b) && num(x) && b !== 0;
+  const pct = ok ? ((CMP.lowerIsBetter ? b - x : x - b) / b * 100).toFixed(1) : null;
+  const eq = !ok ? `(A − B) ／ A × 100%<small>A：${CMP.base.name}　B：${CMP.next.name}（在 CMP 填入數值後自動計算）</small>`
+    : CMP.lowerIsBetter ? `(${b} − ${x}) ／ ${b} × 100% ≈ ${pct}%` : `(${x} − ${b}) ／ ${b} × 100% ≈ ${pct}%`;
+  return { ok, w: ok ? clamp(x / Math.max(b, x) * 100, 2, 100) : 100, wb: ok ? clamp(b / Math.max(b, x) * 100, 2, 100) : 100, pct, eq, bt: num(b) ? String(b) : '〔請填入〕', xt: num(x) ? String(x) : '〔請填入〕' };
+})();
+
+
+//@@DECK_START（以下到 ENGINE_START：簡報內容）
+/* =====================================================================
+   自訂場景 cell（沿用完整版）：stack 的 AEM 單電池，膜厚依式 (1) 隨運轉時間 t 遞減
+   條件：60 °C（f(T) = 1）、3 A cm⁻²（f(i) = √3）、k_deg = 1.25 × 10⁻⁴ h⁻¹、δ₀ = 50 µm
+   t = 2000 h：δ = 50·exp(−1.25e-4·√3·2000) = 32.4 µm（與原文 §3.4 一致）
+   ===================================================================== */
+SCENES.cell = (o) => {
+  const sc = SCENES.stack(o), K = 1.25e-4, FI = Math.sqrt(3), D0 = 50, dl = t => D0 * Math.exp(-K * FI * t);
+  const b0 = sc.build, u0 = sc.update;
+  sc.params = { ...sc.params, t: 0 };
+  sc.ro = [
+    { l: '運轉時間 t', f: S => Math.round(S.params.t).toLocaleString('en-US'), u: 'h' },
+    { l: '膜厚 δ(t)（依式 1 計算）', f: S => fmt(dl(S.params.t), 1), u: 'µm', hi: true },
+    { l: 'δ / δ₀', f: S => fmt(dl(S.params.t) / D0, 3), u: '' },
+  ];
+  sc.build = S => b0(S);
+  sc.update = (S, dt) => { u0(S, dt); const m = S.parts.mem; if (m) m.spin.scale.z = Math.max(.05, dl(S.params.t) / D0); };
+  return sc;
+};
+const CELL_LAYERS = DEF_LAYERS.map(l => l.id === 'mem' ? { ...l, th: .9, label: 'AEM 膜厚 δ(t)', sub: '依式 (1) 遞減（厚度放大）' } : l.id.startsWith('cl') ? { ...l, th: .2 } : l);
+const CELL_FOCUS = ['mem', 'clA', 'clC', 'ptlA', 'ptlC', 'ptc'];
+
+/* ---------- 共用小工具 ---------- */
+const sub = (a, b) => `${a}<sub>${b}</sub>`;
+const KD = sub('k', 'deg'), KC = sub('k', 'cat'), COH = sub('c', 'OH');
+/* 水平長條：寬度 w 為 python 預先算好的百分比字串（work/jcie2026/summary_calc.py） */
+const hb = (name, w, val, s, on, cols = '230px 1fr 120px', col = '') =>
+  `<div class="bar${on ? ' on' : ''}" data-s="${s}" style="grid-template-columns:${cols};font-size:21px"><span>${name}</span><i data-w="${s}:${w}" style="height:28px${col ? ';background:' + col : ''}"></i><span class="v">${val}</span></div>`;
+/* 座標軸：刻度位置為 python 算好的百分比 */
+const axis = (ticks, unit, cols) => `<div style="display:grid;grid-template-columns:${cols};gap:12px;font-family:var(--mono);font-size:15px;color:var(--muted)"><span></span><div style="position:relative;height:20px;border-top:1.5px solid #9fb0bb">${ticks.map(([t, p]) => `<span style="position:absolute;left:${p};transform:translateX(-50%);top:2px">${t}</span>`).join('')}</div><span style="padding-left:14px">${unit}</span></div>`;
+/* 平均 ± 標準差長條：w 長條寬、lo/hi 誤差線兩端（皆為 python 算好的百分比） */
+const eb = (name, w, lo, hi, txt, s, on) => `<div data-s="${s}" style="display:grid;grid-template-columns:250px 1fr 140px;align-items:center;gap:12px;font-size:20px;line-height:1.35"><span>${name}</span>
+  <div style="position:relative;height:42px;background:#f2f6f3;border-radius:6px"><i style="position:absolute;left:0;top:9px;height:24px;border-radius:0 5px 5px 0;width:${w};background:${on ? C.accent : 'var(--blue2)'}"></i>
+  <b style="position:absolute;top:20px;height:2px;background:#1c2a33;left:${lo};width:calc(${hi} - ${lo})"></b><b style="position:absolute;top:12px;height:18px;width:2px;background:#1c2a33;left:${lo}"></b><b style="position:absolute;top:12px;height:18px;width:2px;background:#1c2a33;left:${hi}"></b></div>
+  <span style="font-family:var(--mono);font-size:18px;text-align:right">${txt}</span></div>`;
+/* AEM 資料切分示意：15 點、前 7 點訓練、後 8 點測試（點位等距排列，非實際時間） */
+const splitStrip = s => {
+  let h = '';
+  for (let i = 0; i < 15; i++) {
+    h += i < 7 ? `<i style="flex:none;width:26px;height:26px;border-radius:50%;background:#e8452c"></i>` : `<i style="flex:none;width:24px;height:24px;border:3px solid #f0a020;background:#fff;border-radius:3px"></i>`;
+    if (i === 6) h += `<b style="flex:none;width:3px;height:50px;background:#7d8f9b"></b>`;
+  }
+  return `<div data-s="${s}" style="display:flex;flex-direction:column;gap:8px;background:#fff;border:1.5px solid #cbd7d1;border-radius:12px;padding:12px 20px">
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:8px">${h}</div>
+    <div style="display:flex;justify-content:space-between;font-size:19px;color:#3b4a53"><span><b style="color:#c0392b">● 前 7 點：訓練</b>（7/15 ≈ 47%，依計算）</span><span><b style="color:#b8770c">■ 後 8 點：測試</b>（外推）</span></div>
+    <div class="note" style="font-size:15px">示意：15 點分布在 500 h 內；點位等距排列只為呈現切分，非實際時間位置。</div></div>`;
+};
+/* 遷移策略（可訓練參數取自原文表 2，含 log k_deg 1 個） */
+const TLS = {
+  ft: { n: 'Fine-tune all', p: '10,820', i: 'PEM 預訓練' },
+  fe: { n: 'Freeze-encoder', p: '2,180', i: 'PEM 預訓練' },
+  fh: { n: 'Freeze-head', p: '8,641', i: 'PEM 預訓練' },
+  sc: { n: 'Scratch', p: '10,820', i: '隨機初始化' },
+};
+const MLP_SOPT = {
+  layers: MLP_LAYERS, reg: false, act: 'tanh', inT: 't、T、i、c_OH（正規化）', outT: 'δ/δ₀、a → V',
+  lab: {
+    h1: { t: 'Encoder 64', s: 'tanh' }, h2: { t: 'Encoder 64', s: 'tanh' }, h3: { t: 'Encoder 64', s: 'tanh' }, h4: { t: 'Domain Head 32', s: '' },
+    encT: { p: 'L2', at: [-1.28, 0, -4.3], t: 'Encoder：可訓練', s: '以 AEM 資料更新', dx: -30, dy: 55, hot: true },
+    encF: { p: 'L2', at: [-1.28, 0, -4.3], t: 'Encoder：凍結', s: '沿用 PEM 預訓練權重', dx: -30, dy: 55 },
+    headT: { p: 'L4', at: [3.84, 0, -4.3], t: 'Head：可訓練', s: '以 AEM 資料更新', dx: 20, dy: 55, hot: true },
+    headF: { p: 'L4', at: [3.84, 0, -4.3], t: 'Head：凍結', s: '沿用 PEM 預訓練權重', dx: 20, dy: 55 },
+    kdeg: { p: 'L5', at: [6.4, 0, .8], t: 'log k_deg：可訓練', s: '物理參數（1 個）', dx: -10, dy: -80, hot: true },
+  },
+};
+const ENC = ['E0', 'E1', 'E2', 'L1', 'L2', 'L3'], HEAD = ['E3', 'E4', 'L4'], ALL = ['E*', 'L1', 'L2', 'L3', 'L4'];
+const MLP_CAM = { cam: [5, -21, 3], tgt: [0, 0, 0] };
+const MLP_NOTE = '<div>3D 為示意：64 個神經元等距排列，連線深淺不代表實際權重；輸出端標示膜厚比 δ/δ₀、觸媒活性 a，以及由兩者經式 (3)–(5) 組成的電壓 V。</div>';
+const DOI = '10.1080/02533839.2026.2695050';
+
+const DECK = {
+  title: 'AEM 電解槽衰退預測之 PINN 跨系統遷移學習（示意摘要版）',
+  stations: ['封面', '研究問題', 'TL-PINN 方法', '主要結果', '交叉檢查與結論', '原文與引用'],
+  slides: [
+
+/* ---------- 1 封面 ---------- */
+{ kind: 'cover', scene: 'stack', sopt: { ptc: DEF_PTC }, st: 0, noTag: true, noSay: true, camScale: 1.3,
+  content: `<div class="cv"><div class="cv-k">JOURNAL OF THE CHINESE INSTITUTE OF ENGINEERS · 2026</div>
+  <div style="margin-top:16px"><span class="chip a">示意摘要版</span></div>
+  <h1 style="font-size:50px;margin-top:14px">AEM 電解槽衰退預測之<br><em>PINN 跨系統</em>遷移學習</h1>
+  <div class="s" style="font-size:19px;line-height:1.5">Cross-system transfer learning with physics-informed neural networks for anion exchange membrane water electrolyzer degradation prediction</div>
+  <div class="a" style="margin-top:22px">陳鵬仁 Peng-Jen Chen<sup>a, b, *</sup><br><span style="font-size:17px">a 國立勤益科技大學 智慧自動化工程系<br>b 國立勤益科技大學 氫能與燃料電池永續發展研究中心　* 通訊作者（單一作者）</span></div>
+  <div class="note" style="margin-top:12px;font-size:16px">J. Chin. Inst. Eng. 2026，線上刊出 08 Jul 2026，pp. 1–13 · DOI ${DOI}</div>
+  <div class="note" style="font-size:16px">圖表依原文數據重繪，3D 模型為示意。</div>
+  <div class="howto" style="margin-top:22px"><span><b>點擊 / →</b>下一步</span><span><b>←</b>上一步</span><span><b>↑ ↓</b>換頁</span><span><b>F</b>全螢幕</span><span><b>拖曳</b>旋轉 3D</span></div></div>`,
+  steps: [{ say: '我們把 PEM 電解槽上學到的物理表示，遷移到資料稀少的 AEM 電解槽來預測衰退。', set: { ptc: 1 }, ex: 1, cam: [22, -28, 12], tgt: [0, 0, 0], spin: true }] },
+
+/* ---------- 2 研究問題與目標 ---------- */
+{ st: 1, kick: '01 研究問題', title: 'AEM 長期衰退資料稀少：借用 PEM 學到的物理來補足',
+  content: `<div class="row" style="gap:30px">
+    <div class="col">${pt(0, 'AEMWE：有潛力的低成本綠氫路線', '可搭配非貴金屬觸媒，但耐久性不足仍是商業化的主要瓶頸', '0')}</div>
+    <div class="col"><div class="pt pain" data-s="1" data-on="1"><b>長期衰退數據<em class="kw">太少</em></b><span>公開的 AEM 長時間測試有限；純資料驅動模型（如 CNN-LSTM）需要大量資料，結果也難以用物理解讀</span></div></div>
+  </div>
+  <div class="cards grow" style="grid-template-columns:repeat(3,1fr);grid-template-rows:1fr 1fr;gap:16px">
+    ${[['缺口一', 'PINN 衰退研究只做過 PEM', 'AEM 的劣化機制（OH⁻ 攻擊陽離子基團、膜潛變）與 PEM 不同，尚無 PINN 研究'],
+       ['缺口二', '還沒有 PEM → AEM 的遷移', '兩者的電壓損失物理相近，卻沒有人用 PEM 資料帶動 AEM 預測'],
+       ['缺口三', 'TL-PINN 未用於水電解', '既有 TL-PINN 應用集中在核反應器暫態與鋰電池衰退']]
+      .map(([n, b, s]) => `<div class="card pain" data-s="2" data-on="2"><div class="n">${n}</div><b>${b}</b><span>${s}</span></div>`).join('')}
+    ${[['目標一', '衰退物理模型', '以耦合 ODE 描述膜變薄與觸媒失活'],
+       ['目標二', 'TL-PINN 框架', '把 PEM 上學到的表示重用於 AEM 預測'],
+       ['目標三', '交叉檢查', 'COMSOL 準暫態模擬＋c<sub>OH</sub> 消融分析']]
+      .map(([n, b, s]) => `<div class="card" data-s="3" data-on="3"><div class="n">${n}</div><b>${b}</b><span>${s}</span></div>`).join('')}
+  </div>`,
+  steps: [
+    { say: 'AEM 電解槽能用非貴金屬觸媒，成本有優勢，但耐久性還是商業化的瓶頸。' },
+    { say: '問題是公開的長期測試很少，純資料驅動的模型很難在這種情況下訓練。' },
+    { say: '我們整理出三個缺口：AEM 沒有 PINN、沒有跨電解槽遷移、TL-PINN 也還沒用在水電解。' },
+    { say: '對應的三個目標是：衰退物理模型、TL-PINN 框架，以及推論參數的交叉檢查。' },
+  ] },
+
+/* ---------- 3 衰退物理模型（自訂 cell） ---------- */
+{ st: 2, kick: '02 TL-PINN 方法', title: '膜變薄與觸媒失活：兩條耦合 ODE', scene: 'cell', sopt: { layers: CELL_LAYERS, ptc: DEF_PTC },
+  content: `${pt(0, '膜厚 δ：OH⁻ 攻擊與機械潛變造成一階衰減', '', '0-1')}
+  <div class="eq" data-s="0" style="font-size:26px">dδ/dt = −${KD} · f(T) · f(i) · δ　(1)<small>f(T)：Arrhenius 溫度因子（${sub('E', 'a')} = 50 kJ mol⁻¹、${sub('T', 'ref')} = 333 K）；f(i) = (i / ${sub('i', 'ref')})<sup>0.5</sup>，${sub('i', 'ref')} = 1.0 A cm⁻²</small></div>
+  ${pt(2, '觸媒活性 a：一階失活', `${KC} 固定為 0.2 ${KD}，降低稀疏資料下的參數不可辨識性`, '2')}
+  <div class="eq" data-s="2" style="font-size:26px">da/dt = −${KC} · f(T) · g(V) · a　(2)<small>g(V) = V / ${sub('V', 'ref')}（${sub('V', 'ref')} = 1.8 V）；初始 δ(0) = δ₀ = 50 µm、a(0) = 1</small></div>
+  ${pt(3, '電壓 = 可逆電位＋活化＋歐姆過電位', 'a 下降推高活化過電位；膜厚與電導率 σ(t) 決定歐姆損失', '3')}
+  <div class="warn" data-s="3" style="font-size:17px;padding:8px 14px">只有 ${KD} 由 PINN 從資料推論；${sub('E', 'a')}、${KC}/${KD} 比值與 ${sub('k', 'σ')} 分別是代表值、預設比例與校準值。</div>`,
+  param: '<div>讀數依式 (1) 計算：60 °C（f(T) = 1）、3 A cm⁻²（f(i) = √3）、k<sub>deg</sub> = 1.25 × 10⁻⁴ h⁻¹、δ₀ = 50 µm。一般 AEM 單電池示意（原文未描述電池結構）；膜與觸媒層厚度放大，未依比例。</div>',
+  steps: [
+    { say: '第一條 ODE：膜厚依一階規律變薄，速率再乘上溫度與電流密度的加速因子。', set: { t: 0, ptc: 1 }, ex: .55, focus: CELL_FOCUS, cam: [25, -34, 8], tgt: [0, 0, 0], lab: ['mem'] },
+    { say: '以 60 °C、3 A/cm² 代入，運轉 2,000 小時後膜厚由 50 µm 降到約 32.4 µm。', set: { t: 2000, ptc: 1 }, ex: .55, focus: CELL_FOCUS, hot: ['mem'], cam: [25, -34, 8], tgt: [0, 0, 0], lab: ['mem'] },
+    { say: '第二條 ODE：觸媒活性也一階衰減，k<sub>cat</sub> 固定為 k<sub>deg</sub> 的 0.2 倍。', set: { t: 2000, ptc: 1 }, ex: .55, focus: CELL_FOCUS, hot: ['clA', 'clC'], cam: [25, -34, 8], tgt: [0, 0, 0], lab: ['clA', 'clC'] },
+    { say: '兩種衰退最後都反映在電壓上升；要注意只有 k<sub>deg</sub> 是由資料推論。', set: { t: 2000, ptc: 1 }, ex: .55, cam: [25, -33, 12], tgt: [0, 0, 0], lab: ['mem', 'clA'] },
+  ] },
+
+/* ---------- 4 PINN 架構與複合損失（mlp） ---------- */
+{ st: 2, kick: '02 TL-PINN 方法', title: 'PINN：共用 Encoder，損失內含 ODE 殘差', scene: 'mlp', sopt: MLP_SOPT,
+  ro: [
+    { l: '網路架構', f: () => MLP_LAYERS.join('-'), u: '', w: 1.7 },
+    { l: '可訓練參數（含 log k_deg）', f: () => (mlpParams(MLP_LAYERS) + 1).toLocaleString('en-US'), u: '個', hi: true, w: 1.5 },
+    { l: '活化函數', f: () => 'tanh', u: '' },
+  ],
+  content: `${pt(0, '4 個輸入 → 共用 Encoder', `t/${sub('t', 'scale')}、T、i、${COH}（min-max 正規化）→ 3 層 × 64 神經元，tanh`, '0')}
+  ${pt(1, 'Domain Head（32 神經元）', '輸出膜厚比 δ/δ₀ 與觸媒活性 a；電壓依式 (3)–(5) 由兩者組成', '1')}
+  ${pt(2, `${COH}：分辨兩個系統的領域標記`, `PEM 為酸性環境，${COH} 設 0；AEM 為 1.0 mol L⁻¹`, '2')}
+  <div class="eq" data-s="3" style="font-size:23px">L = ${sub('L', 'data')} + ${sub('λ', 'd')}·${sub('L', 'ODE,δ')} + ${sub('λ', 'a')}·${sub('L', 'ODE,a')} + ${sub('λ', 'IC')}·${sub('L', 'IC')}　(6)<small>${sub('L', 'data')}：電壓均方誤差；ODE 殘差以自動微分計算；${sub('λ', 'd')} = ${sub('λ', 'a')} = 0.05、${sub('λ', 'IC')} = 5.0</small></div>
+  <div class="note" data-s="3">配置點：PEM 預訓練 300 點、AEM 微調 200 點；Adam＋指數學習率衰減，PyTorch 2.1。</div>`,
+  param: MLP_NOTE,
+  steps: [
+    { say: '網路輸入正規化時間、溫度、電流密度與 OH⁻ 濃度，先經過三層 64 神經元的共用 Encoder。', ...MLP_CAM, lab: ['in', 'h1', 'h2', 'h3'] },
+    { say: 'Domain Head 輸出膜厚比與觸媒活性，電壓再由物理模型組成。', ...MLP_CAM, lab: ['h4', 'out'] },
+    { say: 'c<sub>OH</sub> 是刻意加入的領域標記：PEM 為零、AEM 為 1 mol/L，讓 Encoder 分得出兩個系統。', set: { pulse: 1 }, ...MLP_CAM, lab: ['in'] },
+    { say: '損失函數同時要求貼合電壓資料、滿足兩條 ODE 與初始條件，共 10,820 個可訓練參數。', set: { pulse: 1 }, ...MLP_CAM, lab: ['out'] },
+  ] },
+
+/* ---------- 5 資料與遷移策略（mlp） ---------- */
+{ st: 2, kick: '02 TL-PINN 方法', title: 'PEM 預訓練、AEM 只用 7 點微調', scene: 'mlp', sopt: MLP_SOPT, params: { tl: 'none' },
+  ro: [
+    { l: '目前策略', f: S => (TLS[S.params.tl] || { n: '—' }).n, u: '', w: 1.5 },
+    { l: '可訓練參數（表 2）', f: S => (TLS[S.params.tl] || { p: '—' }).p, u: '個', hi: true },
+    { l: '初始權重', f: S => (TLS[S.params.tl] || { i: '—' }).i, u: '' },
+  ],
+  content: `<div class="row" style="gap:16px">
+    <div class="card" data-s="0" data-on="0" style="flex:1"><div class="n">階段 1｜來源領域 PEM</div><b>Xu et al. (2024)：73 點</b><span>定載、啟停與長時參考三組測試；${COH} = 0；5,000 epochs，訓練 RMSE 2.58 mV</span></div>
+    <div class="card" data-s="1" data-on="1" style="flex:1"><div class="n">階段 2｜目標領域 AEM</div><b>Hassan et al. (2025)：15 點</b><span>500 h 內；60 °C、3 A cm⁻²、1.0 M KOH；${COH} = 1.0 mol L⁻¹；3,000 epochs</span></div>
+  </div>
+  ${splitStrip(1)}
+  <div class="warn" data-s="1" style="font-size:18px">兩組資料都是從已發表的圖數位化（電壓不確定度約 ±2%），不是本研究的量測；AEM 只有單一操作條件。</div>`,
+  param: MLP_NOTE.replace('</div>', '橘色連線＝該策略以 AEM 資料更新的權重。</div>'),
+  steps: [
+    { say: '第一階段用 Xu 等人的 PEM 資料預訓練：73 個點，c<sub>OH</sub> 設為零。', set: { tl: 'none', pulse: 0 }, ...MLP_CAM, lab: ['in', 'out'] },
+    { say: '第二階段換成 AEM：500 小時內只有 15 點，取前 7 點訓練、後 8 點測試外推。', set: { tl: 'none', pulse: 0 }, ...MLP_CAM, lab: ['in', 'out'] },
+    { say: '微調時比較四種策略；重點是 freeze-head：凍結 Head、只更新 Encoder。', set: { tl: 'fh', pulse: 1 }, hot: ENC, ...MLP_CAM, lab: ['encT', 'headF', 'kdeg'],
+      c: `<div class="lead" data-s="2" style="font-size:24px">四種遷移策略（都只用 AEM 前 7 點訓練）</div>
+      <table class="tb tight" data-s="2" style="font-size:20px">
+        <tr><th>策略</th><th>Encoder</th><th>Head</th><th>初始權重</th><th>可訓練參數</th></tr>
+        <tr data-on="2"><td><b>Freeze-head</b></td><td>更新</td><td>凍結</td><td>PEM 預訓練</td><td class="n">8,641</td></tr>
+        <tr data-on="3"><td><b>Freeze-encoder</b></td><td>凍結</td><td>更新</td><td>PEM 預訓練</td><td class="n">2,180</td></tr>
+        <tr data-on="4"><td><b>Fine-tune all</b></td><td>更新</td><td>更新</td><td>PEM 預訓練</td><td class="n">10,820</td></tr>
+        <tr data-on="4"><td><b>Scratch（不遷移）</b></td><td>更新</td><td>更新</td><td>隨機初始化</td><td class="n">10,820</td></tr>
+      </table>
+      <div class="note" data-s="2">可訓練參數取自原文表 2，皆含物理參數 log k<sub>deg</sub> 1 個。</div>
+      ${pt(2, 'Freeze-head 的想法', 'Head 保留 PEM 學到的物理映射，Encoder 去吸收 AEM 特有的 OH⁻ 環境特徵', '2')}` },
+    { say: 'Freeze-encoder 正好相反：凍結 Encoder、只更新 Head，可訓練參數只剩 2,180 個。', set: { tl: 'fe', pulse: 1 }, hot: HEAD, ...MLP_CAM, lab: ['encF', 'headT', 'kdeg'] },
+    { say: '全部微調與 scratch 都更新所有參數，差別在 scratch 從隨機初始值開始。', set: { tl: 'ft', pulse: 1 }, hot: ALL, ...MLP_CAM, lab: ['encT', 'headT'] },
+  ] },
+
+/* ---------- 6 表 2：策略比較（重繪長條） ---------- */
+{ st: 3, kick: '03 主要結果', title: 'Freeze-head 測試 RMSE 18.9 mV，比 scratch PINN 降低 91.6%',
+  content: `<div class="row grow" style="gap:36px">
+  <div class="col" style="flex:1.25;gap:12px;justify-content:center">
+    <div class="lead" style="font-size:24px">AEM 測試 RMSE（mV，5 個隨機種子平均 ± 標準差）</div>
+    <div style="display:grid;grid-template-columns:200px 1fr 140px 120px;gap:12px;font-size:16px;color:var(--muted);font-weight:700"><span>策略</span><span></span><span style="text-align:right">測試 RMSE</span><span style="text-align:right">訓練 RMSE</span></div>
+    ${[['Freeze-head', '7.9%', '18.9 ± 1.2', '4.54', 1],
+       ['Freeze-encoder', '39.1%', '93.8 ± 1.3', '3.35', 0],
+       ['Fine-tune all', '51.6%', '123.8 ± 1.4', '2.46', 0],
+       ['Scratch PINN', '93.8%', '225.1 ± 1.4', '0.82', 2]]
+      .map(([n, w, te, tr, k]) => `<div class="bar${k === 1 ? ' on' : ''}" data-s="0" style="grid-template-columns:200px 1fr 140px 120px;font-size:21px"><span>${n}</span><i data-w="0:${w}" style="height:30px${k === 2 ? ';background:#c9796a' : ''}"></i><span class="v">${te}</span><span class="v" style="color:${k === 2 ? 'var(--red)' : '#7d8f9b'}">${tr}</span></div>`).join('')}
+    ${axis([['0', '0%'], ['60', '25%'], ['120', '50%'], ['180', '75%'], ['240', '100%']], 'mV', '200px 1fr 272px')}
+    <div class="note">依原文表 2 數據重繪（長條＝測試 RMSE，全長 240 mV）；四種設定都只用 AEM 前 7 點（15 點中約 47%）訓練。</div>
+  </div>
+  <div class="col" style="flex:.75;gap:16px;justify-content:center">
+    <div class="card on" data-s="1" style="flex-direction:row;align-items:center;gap:22px"><div class="big" style="font-size:60px">91.6%</div><div><b style="font-size:22px">測試 RMSE 降低幅度</b><span style="display:block;font-size:18px">(225.1 − 18.9) / 225.1（依表 2 計算，與原文一致）</span></div></div>
+    <div class="card pain" data-s="2" data-on="2"><div class="n">Scratch PINN</div><b style="font-size:22px">訓練 0.82 mV、測試 225.1 mV</b><span style="font-size:19px">訓練誤差最低、測試誤差最高：只有 7 點時嚴重過擬合；遷移學習在這裡等同隱性的正則化</span></div>
+    ${pt(3, '為什麼凍結 Head 最好', 'Head 把潛在特徵對應到 δ、a，這段物理映射在兩個系統都適用；全部微調時，7 點的梯度會把預訓練的物理沖掉（負遷移）', '3')}
+  </div></div>`,
+  steps: [
+    { say: '四種設定都只用 AEM 前 7 點訓練，freeze-head 的測試誤差最低，只有 18.9 mV。' },
+    { say: '相對於 scratch PINN 的 225.1 mV，測試誤差降低 91.6%。' },
+    { say: 'Scratch 的訓練誤差最低、測試誤差卻最高，是典型的過擬合。' },
+    { say: '凍結 Head 保住了 PEM 學到的物理映射，只讓 Encoder 去適應 AEM。' },
+  ] },
+
+/* ---------- 7 k_deg 推論 ---------- */
+{ st: 3, kick: '03 主要結果', title: '推論 AEM 的 k_deg = 1.25 × 10⁻⁴ h⁻¹，參考條件下膜半衰期約 5,500 h',
+  content: `<div class="stats" data-s="0">
+    <div style="font-size:19px"><span class="big">1.25 ± 0.06</span><span>AEM 的 k<sub>deg</sub>（× 10⁻⁴ h⁻¹）；freeze-head，5 個種子範圍 1.19–1.31</span></div>
+    <div style="font-size:19px"><span class="big">≈ 5,500 h</span><span>膜半衰期（論文報告值）＝ ln 2 / k<sub>deg</sub>，參考條件 f(T) = f(i) = 1（333 K、1.0 A cm⁻²）；依此計算 <span style="white-space:nowrap">5,545 h</span></span></div>
+    <div style="font-size:19px"><span class="big" style="font-size:36px">≈ 2.5 × 10⁻⁵ h⁻¹</span><span>k<sub>cat</sub> = 0.2 × k<sub>deg</sub>：依預設比例換算，非獨立推論</span></div>
+  </div>
+  <div class="row grow" style="gap:40px;margin-top:4px">
+    <div class="col" style="flex:1;gap:10px;justify-content:center">
+      <div style="font-size:21px;font-weight:700" data-s="1">各設定推論的 k<sub>deg</sub>（× 10⁻⁴ h⁻¹）</div>
+      <div class="bars" style="gap:9px">
+        ${hb('PEM 預訓練', '98.2%', '5.89', 1, false, '190px 1fr 70px', '#9fb6c9')}
+        ${hb('Scratch PINN', '97.2%', '5.83', 1, false, '190px 1fr 70px')}
+        ${hb('Freeze-encoder', '17.2%', '1.03', 1, false, '190px 1fr 70px')}
+        ${hb('Fine-tune all', '14.8%', '0.89', 1, false, '190px 1fr 70px')}
+        ${hb('Freeze-head', '20.8%', '1.25', 1, true, '190px 1fr 70px')}
+      </div>
+      <div class="note" data-s="1">依原文表 2（AEM 四種設定）與 §3.1（PEM 預訓練）數據重繪；長條全長 6.0。</div>
+    </div>
+    <div class="col" style="flex:1;gap:14px;justify-content:center">
+      ${pt(2, '兩種不確定度要分開看', `種子間變異 ±0.06：固定資料下的再現性；電壓加 ±2% 擾動重做 10 次：${KD} 敏感度範圍 1.35–3.42 × 10⁻⁴ h⁻¹（論文報告值），同樣換算半衰期約 2,000–5,100 h`, '2')}
+      <div class="warn" data-s="3" style="font-size:19px">半衰期是以參考條件換算；AEM 資料的操作電流 3 A cm⁻² 高於 ${sub('i', 'ref')}，f(i) &gt; 1，依式 (1) 膜厚會更早減半。${KD} 宜視為初步、可解釋的指標，仍待專用 AEM 衰退實驗驗證。</div>
+    </div>
+  </div>`,
+  steps: [
+    { say: 'Freeze-head 推論出 AEM 的 k<sub>deg</sub> 為 1.25 × 10⁻⁴ h⁻¹，換算膜半衰期約 5,500 小時。' },
+    { say: '不同設定推論出的 k<sub>deg</sub> 差異很大；PEM 預訓練得到的是 5.89 × 10⁻⁴ h⁻¹。' },
+    { say: '種子間變異很小，但數位化誤差造成的敏感度範圍寬得多。' },
+    { say: '要注意 5,500 小時是在參考條件下換算的，實際操作電流較高時膜會更早減半。' },
+  ] },
+
+/* ---------- 8 資料效率 ---------- */
+{ st: 3, kick: '03 主要結果', title: '資料效率：7 點時 TL-PINN 最佳，增加到 10 點則 scratch 反超',
+  content: `<div class="row grow" style="gap:40px">
+  <div class="col" style="flex:1.2;gap:10px;justify-content:center">
+    <div class="lead" style="font-size:24px">測試 RMSE（mV）</div>
+    <div style="font-size:21px;font-weight:700;color:var(--blue)" data-s="0">訓練 7 點（15 點中約 47%）</div>
+    <div class="bars" style="gap:8px">
+      ${hb('TL-PINN（freeze-head）', '3.8%', '18.9', 0, true)}
+      ${hb('LSTM', '12.9%', '64.3', 0)}
+      ${hb('Scratch PINN', '45.0%', '225.1', 0)}
+      ${hb('純 ODE 基準', '95.5%', '477.6', 0, false, '230px 1fr 120px', '#b8c4cc')}
+    </div>
+    <div style="font-size:21px;font-weight:700;color:var(--blue);margin-top:6px" data-s="1">訓練 10 點（約 67%）</div>
+    <div class="bars" style="gap:8px">
+      ${hb('TL-PINN（freeze-head）', '6.0%', '30.0', 1, true)}
+      ${hb('Scratch PINN', '1.4%', '7.0', 1)}
+    </div>
+    ${axis([['0', '0%'], ['100', '20%'], ['200', '40%'], ['300', '60%'], ['400', '80%'], ['500', '100%']], 'mV', '230px 1fr 120px')}
+    <div class="note" data-s="1">依原文 §3.3 內文數據重繪（長條全長 500 mV）。訓練 4 點（約 30%）時原文描述 TL-PINN 明顯較佳，未列數值，故不畫。</div>
+  </div>
+  <div class="col" style="flex:.8;gap:16px;justify-content:center">
+    ${pt(0, '資料少時，物理＋遷移最有效', '同一切分下，純資料驅動（LSTM）與純物理（ODE）都不及 TL-PINN', '0')}
+    ${pt(2, '10 點時出現交叉', 'Scratch 7.0 mV 優於 TL-PINN 30.0 mV：資料夠多時，來源領域的知識反而成為限制（負遷移）', '2')}
+    ${pt(3, '定位：早期、資料稀少階段', '新系統可用資料少於長期資料一半時，最能發揮 TL-PINN 的優勢', '3')}
+    <div class="warn" data-s="3" style="font-size:19px">TL-PINN 的優勢集中在資料稀少時；資料增加到 10 點，scratch PINN 已較佳。</div>
+  </div></div>`,
+  steps: [
+    { say: '只用 7 點訓練時，TL-PINN 18.9 mV，優於 LSTM 的 64.3、scratch 的 225.1 和純 ODE 的 477.6。' },
+    { say: '增加到 10 點時情況反過來：scratch PINN 降到 7.0 mV，TL-PINN 是 30.0 mV。' },
+    { say: '這個交叉符合負遷移：資料夠多時，從 PEM 帶來的知識反而變成限制。' },
+    { say: '所以 TL-PINN 的定位是新系統早期、資料稀少的階段。' },
+  ] },
+
+/* ---------- 9 交叉檢查：COMSOL ＋ c_OH 消融 ---------- */
+{ st: 4, kick: '04 交叉檢查與結論', title: '交叉檢查：COMSOL 趨勢一致，遮蔽 c_OH 時測試誤差最高',
+  content: `<div class="row grow" style="gap:40px">
+  <div class="col" style="flex:1;gap:14px">
+    <div class="lead" style="font-size:24px">COMSOL 一維準暫態電池模型</div>
+    ${pt(0, '模型設定', `膜厚依推論的 ${KD} 變薄、σ 依 σ₀·exp(−${sub('k', 'σ')}t) 衰減；每個時間步解 Butler-Volmer 與歐姆損失，不擬合電壓資料`, '0')}
+    ${pt(1, '條件 1：60 °C、3 A cm⁻²（同訓練資料）', '', '1')}
+    <div class="stats" data-s="1" style="gap:14px"><div><span class="big" style="font-size:34px">+57.4 mV</span>2,000 h 電壓上升</div><div><span class="big" style="font-size:34px">50 → 32.4</span>膜厚（µm）</div><div><span class="big" style="font-size:34px">≈ 5%</span>觸媒活性下降</div></div>
+    ${pt(2, '條件 2：70 °C、2 A cm⁻²（訓練未涵蓋）', '1.8897 → 1.9982 V（+108.5 mV）；f(T) = 1.69，高溫是主要加速原因', '2')}
+    <div class="warn" data-s="2" style="font-size:18px">COMSOL 使用 PINN 推論的 ${KD}，兩者並不獨立：這是數值一致性檢查，不是實驗驗證。</div>
+  </div>
+  <div class="col" style="flex:1;gap:12px;justify-content:center">
+    <div class="lead" data-s="3" style="font-size:24px">${COH} 消融：測試 RMSE（mV，5 個種子平均 ± 標準差）</div>
+    ${eb(`完整模型（含 ${COH}）`, '48.08%', '24.00%', '72.17%', '57.7 ± 28.9', 3, false)}
+    ${eb(`領域盲（兩域 ${COH} 皆設 0）`, '66.83%', '40.92%', '92.75%', '80.2 ± 31.1', 3, true)}
+    ${eb(`不輸入 ${COH}（3 個特徵）`, '48.08%', '13.92%', '82.25%', '57.7 ± 41.0', 3, false)}
+    <div data-s="3">${axis([['0', '0%'], ['40', '33.33%'], ['80', '66.67%'], ['120', '100%']], 'mV', '250px 1fr 140px')}</div>
+    <div class="note" data-s="3">依原文 §3.5 數據重繪（全長 120 mV；黑線＝± 標準差）。消融使用與表 2 不同的隨機初始化，只比較排序。</div>
+    ${pt(3, '領域盲設定誤差最高', `兩域 ${COH} 都設 0 時網路分不出 PEM 與 AEM；平均比完整模型高約 39%（依計算）`, '3')}
+  </div></div>`,
+  steps: [
+    { say: '為了檢查推論的 k<sub>deg</sub> 是否合理，我們另建一維 COMSOL 準暫態電池模型。' },
+    { say: '在訓練條件 60 °C、3 A/cm² 下，2,000 小時電壓上升 57.4 mV，膜厚降到 32.4 µm。' },
+    { say: '在沒見過的 70 °C、2 A/cm² 下電壓上升 108.5 mV；但這只是數值一致性檢查。' },
+    { say: '消融分析中，兩域 c<sub>OH</sub> 都設零時誤差最高，但種子間變異很大，只能看排序。' },
+  ] },
+
+/* ---------- 10 結論與限制 ---------- */
+{ st: 4, kick: '04 交叉檢查與結論', title: '結論：借用 PEM 學到的物理，降低 AEM 衰退預測的資料需求',
+  content: `<div class="row grow" style="gap:40px">
+  <div class="col" style="flex:1.1;gap:14px">
+    <div class="lead" style="font-size:25px">主要發現</div>
+    ${pt(0, 'Freeze-head 只用 7 個早期點', '測試 RMSE 18.9 mV，比 scratch PINN 降低 91.6%', '0')}
+    ${pt(0, `可解釋的衰退速率 ${KD}`, '1.25 ± 0.06 × 10⁻⁴ h⁻¹；參考條件下膜半衰期約 5,500 h（初步指標）', '0')}
+    ${pt(1, 'COMSOL 數值一致', '60 °C、3 A cm⁻² 下 2,000 h 電壓上升 57.4 mV', '1')}
+    ${pt(1, `${COH} 是跨系統遷移的關鍵領域標記`, '領域盲設定的平均測試 RMSE 最高；TL-PINN 的優勢在資料稀少階段', '1')}
+  </div>
+  <div class="col" style="flex:.9;gap:14px">
+    <div class="lead" data-s="2" style="font-size:25px">限制與下一步</div>
+    <div class="pt pain" data-s="2" data-on="2"><b>資料與條件有限</b><span>文獻圖數位化資料（±2%）、單一 AEM 條件（60 °C、3 A cm⁻²、1.0 M KOH）、只用 7 點訓練</span></div>
+    <div class="pt pain" data-s="2" data-on="2"><b>模型假設簡化</b><span>等溫、定電流；σ(t) 未與膜厚耦合；${sub('E', 'a')} 與 ${KC}/${KD} 為給定值</span></div>
+    <div class="warn" data-s="2" style="font-size:19px">推論參數尚未經獨立實驗驗證；COMSOL 只是數值一致性檢查。</div>
+    ${pt(3, '下一步', '專用 AEM 衰退實驗；多來源與反向（AEM → PEM）遷移；非等溫、變動負載與線上監測', '3')}
+  </div></div>`,
+  steps: [
+    { say: '結論一：freeze-head 只用 7 個早期點就達到 18.9 mV，並給出可解釋的 k<sub>deg</sub>。' },
+    { say: '結論二：COMSOL 趨勢一致，c<sub>OH</sub> 是跨系統遷移的關鍵；優勢集中在資料稀少時。' },
+    { say: '限制是資料來自文獻圖、只有單一條件，模型也假設等溫與定電流。' },
+    { say: '下一步是用專用的 AEM 衰退實驗驗證，並延伸到動態操作與線上監測。' },
+  ] },
+
+/* ---------- 11 原文與引用 ---------- */
+{ st: 5, kick: '05 原文與引用', title: '原文與引用：完整圖表、推導與討論請見期刊原文',
+  content: `<div class="col grow" style="gap:22px;justify-content:center">
+    <div class="lead" data-s="0" style="font-size:25px">原文書目</div>
+    <div class="card on" data-s="0" style="font-size:23px;line-height:1.6;color:var(--ink)">
+      <div>Chen, P.-J. (2026). Cross-system transfer learning with physics-informed neural networks for anion exchange membrane water electrolyzer degradation prediction. <i>Journal of the Chinese Institute of Engineers</i>, 1–13. Published online 08 Jul 2026.</div>
+      <div style="font-family:var(--mono);font-size:22px">DOI：<a class="ui" href="https://doi.org/${DOI}" target="_blank" rel="noopener" style="color:var(--blue)">https://doi.org/${DOI}</a></div>
+    </div>
+    <div class="lead" data-s="0" style="font-size:23px">完整圖表、推導與討論請見原文。</div>
+    <div class="row" style="gap:24px">
+      <div class="card" data-s="1" style="flex:1"><div class="n">研究經費</div><b style="font-size:22px">國家科學及技術委員會（NSTC）</b><span style="font-family:var(--mono)">NSTC 114-2637-E-167-015</span></div>
+      <div class="card" data-s="1" style="flex:1.4"><div class="n">本摘要版說明</div><span>文字為摘要改寫；圖表只依原文內文與表 2 的數字重繪，未使用期刊原圖；3D 模型為示意。中文題名為本摘要所譯。</span></div>
+    </div>
+  </div>`,
+  steps: [
+    { say: '這是原文的完整書目與 DOI 連結，完整的圖表、推導與討論請參考原文。' },
+    { say: '本研究由國科會計畫支持；這份摘要版的圖表都是依原文數字重繪的。' },
+  ] },
+
+  ],
+};
+
+//@@ENGINE_START（以下為引擎，不用改）
+/* ================= 引擎 ================= */
+const SLIDES = DECK.slides;
+SLIDES.forEach((S, i) => { S.id = 's' + i; S.kind = S.kind || (S.scene ? 'model' : 'flat'); if (!S.steps || !S.steps.length) S.steps = [{}]; });
+let cur = null, curI = -1;
+const tw = { active: false };
+
+function init3d(S) {
+  S.scene3 = new THREE.Scene(); S.world = new THREE.Group(); S.scene3.add(S.world);
+  S.scene3.add(new THREE.HemisphereLight(0xffffff, 0xaab8bf, 1.35));
+  const d1 = new THREE.DirectionalLight(0xffffff, 1.45); d1.position.set(8, -12, 20); S.scene3.add(d1);
+  const d2 = new THREE.DirectionalLight(0xdfe8ff, .55); d2.position.set(-14, 10, 6); S.scene3.add(d2);
+  S.parts = {}; S.egs = ['main']; S.ex = {}; S.exT = {};
+}
+function prep(S) {
+  if (S.ready) return;
+  if (S.scene) {
+    const sc = SCENES[S.scene](S.sopt || {}); S.sc = sc;
+    S.params = { ...(sc.params || {}), ...(S.params || {}) };
+    S.labels = { ...(sc.labels || {}), ...(S.labels || {}) };
+    S.camScale = S.camScale || sc.camScale || 1;
+    S.ro = S.ro || sc.ro; S.controls = S.controls || sc.controls;
+    init3d(S); sc.build(S);
+    for (const g of S.egs) { S.ex[g] = 0; S.exT[g] = 0; }
+  } else S.params = { ...(S.params || {}) };
+  S.target = { ...S.params }; S.defaults = { ...S.params };
+  S.ready = true;
+}
+
+const SHOT = location.search.includes('shot');
+function flyTo(pos, tgt, dur, jump) {
+  if (SHOT) { dur = .01; jump = false; }
+  if (jump) {
+    const o = V3(pos).sub(V3(tgt)); o.applyAxisAngle(new THREE.Vector3(0, 0, 1), -0.6).multiplyScalar(1.5);
+    camera.position.copy(V3(tgt).add(o)); controls.target.copy(V3(tgt));
+  }
+  tw.p0 = camera.position.clone(); tw.t0 = controls.target.clone(); tw.p1 = V3(pos); tw.t1 = V3(tgt);
+  tw.k = 0; tw.d = dur; tw.active = true; controls.enabled = false;
+}
+function stepTween(dt) {
+  if (!tw.active) return;
+  tw.k = Math.min(1, tw.k + dt / tw.d); const e = ease(tw.k);
+  const t = tw.t0.clone().lerp(tw.t1, e), o0 = tw.p0.clone().sub(tw.t0), o1 = tw.p1.clone().sub(tw.t1);
+  const r = THREE.MathUtils.lerp(o0.length(), o1.length(), e);
+  const q = new THREE.Quaternion().setFromUnitVectors(o0.clone().normalize(), o1.clone().normalize());
+  const dir = o0.normalize().applyQuaternion(new THREE.Quaternion().slerp(q, e));
+  camera.position.copy(t).addScaledVector(dir, r); controls.target.copy(t); camera.lookAt(t);
+  if (tw.k >= 1) { tw.active = false; controls.enabled = true; controls.update(); }
+}
+
+function setParam(S, k, v, snap) {
+  if (S.sc && S.sc.discrete && S.sc.discrete.includes(k)) snap = true;
+  if (typeof v === 'number' && typeof S.params[k] === 'number' && !snap) S.target[k] = v;
+  else { const old = S.params[k]; S.params[k] = v; S.target[k] = v; if (old !== v && S.sc && S.sc.onParam) S.sc.onParam(S, k, v, old); }
+}
+function camPos(S, st) { const k = S.camScale || 1; return st.cam.map((v, i) => st.tgt[i] + (v - st.tgt[i]) * k); }
+
+/* 內容：同一頁內以 data-s 逐步顯現，或以 step.c 整段替換 */
+function pick(S, i, key, def) { for (let j = i; j >= 0; j--) { const st = S.steps[j]; if (st && st[key] !== undefined) return [st[key], key + j]; } return [def || '', key + 'd']; }
+function inRange(spec, i) { return String(spec).split(',').some(r => { const [a, b] = r.split('-').map(Number); return b === undefined ? i === a : i >= a && i <= b; }); }
+function reveal(root, i) {
+  if (!root) return;
+  root.querySelectorAll('[data-s]').forEach(e => e.classList.toggle('vis', i >= +e.dataset.s));
+  root.querySelectorAll('[data-h]').forEach(e => e.classList.toggle('gone', i >= +e.dataset.h));
+  root.querySelectorAll('[data-on]').forEach(e => e.classList.toggle('on', inRange(e.dataset.on, i)));
+  root.querySelectorAll('[data-dim]').forEach(e => e.classList.toggle('dim', inRange(e.dataset.dim, i)));
+  root.querySelectorAll('[data-w]').forEach(e => { const [a, w] = e.dataset.w.split(':'); e.style.width = i >= +a ? w : '0'; });
+}
+function fill(box, S, i, key, def) {
+  const [html, id] = pick(S, i, key, def);
+  if (box.dataset.id !== S.id + id) {
+    box.dataset.id = S.id + id;
+    box.innerHTML = `<div class="ci">${typeof html === 'function' ? html(S) : html}</div>`;
+    const ci = box.firstChild; requestAnimationFrame(() => requestAnimationFrame(() => reveal(ci, S.step)));
+  } else reveal(box.firstChild, i);
+}
+function setLayout(cls) { stage.classList.remove('L-model', 'L-wide', 'L-flat', 'L-cover'); stage.classList.add(cls); }
+
+function applyStep(S, i, jump) {
+  S.step = i; const st = S.steps[i] || {};
+  const set = { ...S.defaults, ...(st.set || {}) };
+  for (const k in set) setParam(S, k, set[k], st.snap || jump);
+  setLayout(S.kind === 'model' ? (st.wide ? 'L-wide' : 'L-model') : S.kind === 'cover' ? 'L-cover' : 'L-flat');
+  fill($('content'), S, i, 'c', S.content);
+  const pc = $('pc'); fill(pc, S, i, 'p', S.param); pc.dataset.dyn = '';
+  if (S.scene) {
+    const ex = typeof st.ex === 'number' ? { main: st.ex } : (st.ex || {});
+    for (const g of S.egs) S.exT[g] = ex[g] || 0;
+    for (const n in S.parts) { const p = S.parts[n]; p.visT = st.focus ? (match(n, st.focus) ? 1 : 0.05) : 1; p.hotT = st.hot && match(n, st.hot) ? 1 : 0; }
+    if (st.cam) flyTo(camPos(S, st), st.tgt, st.dur || 1.6, jump);
+    controls.autoRotate = !!st.spin;
+    makeLabels(S, (st.lab || []).map(id => S.labels[id]).filter(Boolean), st.hot || []);
+  } else { makeLabels(S, [], []); controls.autoRotate = false; }
+  $('sayno').textContent = `${i + 1} / ${S.steps.length}`;
+  const tx = $('saytx'); tx.style.opacity = 0; setTimeout(() => { tx.innerHTML = st.say || ''; tx.style.opacity = 1; }, 140);
+  $('dots').innerHTML = S.steps.length > 1 ? S.steps.map((_, k) => `<b class="${k === i ? 'on' : k < i ? 'done' : ''}"></b>`).join('') : '';
+}
+
+/* 標籤（引線＋白框） */
+let LB = [];
+function makeLabels(S, specs, hot) {
+  const lay = $('lbl'), svg = $('lsvg');
+  LB.forEach(l => { l.el.remove(); l.ln.remove(); l.dot.remove(); }); LB = [];
+  specs.forEach((sp, i) => {
+    const el = document.createElement('div'); el.className = 'tag' + (sp.hot || (hot.length && match(sp.p, hot)) ? ' hot' : '');
+    el.innerHTML = sp.t + (sp.s ? `<small>${sp.s}</small>` : ''); el.style.opacity = 0; lay.appendChild(el);
+    const ln = document.createElementNS('http://www.w3.org/2000/svg', 'line'); ln.setAttribute('stroke', '#6d7f8c'); ln.setAttribute('stroke-width', '1.2');
+    const dot = document.createElementNS('http://www.w3.org/2000/svg', 'circle'); dot.setAttribute('r', '3.5'); dot.setAttribute('fill', '#e07b24');
+    svg.appendChild(ln); svg.appendChild(dot);
+    LB.push({ sp, el, ln, dot, born: performance.now() + 650 + i * 130 });
+  });
+}
+const tmpV = new THREE.Vector3();
+function updateLabels(S) {
+  const now = performance.now();
+  for (const L of LB) {
+    const p = S.parts[L.sp.p]; if (!p) continue;
+    const at = typeof L.sp.at === 'function' ? L.sp.at(S) : L.sp.at;
+    tmpV.set(...at); p.root.localToWorld(tmpV); tmpV.project(camera);
+    const x = (tmpV.x + 1) / 2 * VW, y = (1 - tmpV.y) / 2 * VH, ok = tmpV.z < 1 && now > L.born;
+    const bx = x + L.sp.dx, by = y + L.sp.dy, w = L.el.offsetWidth, h = L.el.offsetHeight;
+    let lx = L.sp.dx < 0 ? bx - w : bx; lx = clamp(lx, 4, VW - w - 4); const ty = clamp(by - h / 2, 4, VH - h - 4);
+    L.el.style.left = lx + 'px'; L.el.style.top = ty + 'px'; L.el.style.opacity = ok ? 1 : 0;
+    L.ln.setAttribute('x1', x); L.ln.setAttribute('y1', y); L.ln.setAttribute('x2', L.sp.dx < 0 ? lx + w : lx); L.ln.setAttribute('y2', ty + h / 2);
+    L.ln.style.opacity = L.dot.style.opacity = ok ? 1 : 0; L.dot.setAttribute('cx', x); L.dot.setAttribute('cy', y);
+  }
+}
+
+/* 參數面板：讀數＋控制 */
+function buildUI(S) {
+  const c = $('ctrl'); c.innerHTML = ''; S.ui = [];
+  for (const d of (S.controls || [])) {
+    if (d.type === 'seg') d.opts.forEach(([v, t]) => {
+      const b = document.createElement('button'); b.textContent = t; b.onclick = () => setParam(S, d.key, v, true); c.appendChild(b);
+      S.ui.push(() => b.classList.toggle('on', S.params[d.key] === v));
+    });
+    else if (d.type === 'toggle') { const b = document.createElement('button'); b.textContent = d.label; b.onclick = () => setParam(S, d.key, !S.params[d.key], true); c.appendChild(b); S.ui.push(() => b.classList.toggle('on', !!S.params[d.key])); }
+    else if (d.type === 'btn') { const b = document.createElement('button'); b.textContent = d.label; b.onclick = () => d.fn(S); c.appendChild(b); }
+  }
+  const mb = $('mbtn'); mb.innerHTML = '';
+  const ro = $('ro'); ro.innerHTML = ''; S.roEl = [];
+  for (const r of (S.ro || [])) {
+    const d = document.createElement('div'); d.className = 'r' + (r.hi ? ' hi' : ''); if (r.w) d.style.flex = r.w;
+    d.innerHTML = `<div class="l">${r.l}</div><div class="v"><span></span><small>${r.u || ''}</small></div>`;
+    ro.appendChild(d); S.roEl.push([d.querySelector('span'), r.f]);
+  }
+  $('mtag').innerHTML = S.scene && !S.noTag ? '<b>此模型為示意</b>' : '';
+}
+
+function drawRoute(S) {
+  const r = $('route'), st = DECK.stations; r.innerHTML = '<div class="ln"></div><div class="prog"></div>';
+  const x0 = 150, x1 = W - 190, cur = S.st ?? -1;
+  st.forEach((s, i) => {
+    const x = x0 + (x1 - x0) * i / (st.length - 1);
+    const d = document.createElement('div'); d.className = 'st' + (i === cur ? ' cur' : i < cur ? ' past' : '');
+    d.style.left = x + 'px'; d.innerHTML = `<b>${i + 1}</b><span>${s}</span>`; r.appendChild(d);
+  });
+  r.querySelector('.prog').style.width = cur >= 0 ? (x0 - 80 + (x1 - x0) * cur / (st.length - 1)) + 'px' : '0px';
+}
+
+
+/* 章節帶入：大字置中 → 約 1 秒後縮小飛到下方進度條 */
+const chapEl = document.createElement('div'); chapEl.id = 'chap';
+chapEl.innerHTML = '<div class="bg"></div><div class="ck"></div><div class="cn"></div><div class="cl"></div>';
+stage.appendChild(chapEl);
+let chapT = [];
+function chapEnd() {
+  chapT.forEach(clearTimeout); chapT = [];
+  chapEl.className = ''; chapEl.style.display = 'none';
+  const w = document.querySelector('#route .st.wait'); if (w) w.classList.remove('wait');
+}
+function chapIntro(i) {
+  chapEnd();
+  const cn = chapEl.querySelector('.cn');
+  chapEl.querySelector('.ck').textContent = 'CHAPTER ' + String(i + 1).padStart(2, '0');
+  cn.textContent = DECK.stations[i]; cn.style.transform = ''; cn.style.color = ''; cn.style.fontWeight = '';
+  chapEl.style.display = 'block'; void chapEl.offsetWidth; chapEl.classList.add('in');
+  chapT.push(setTimeout(() => {
+    const sp = document.querySelectorAll('#route .st')[i]; if (!sp) return chapEnd();
+    sp.classList.add('wait');
+    const k = stage.getBoundingClientRect().width / W, sr = stage.getBoundingClientRect();
+    const t = sp.querySelector('span').getBoundingClientRect(), c = cn.getBoundingClientRect();
+    const dx = ((t.left + t.width / 2) - (c.left + c.width / 2)) / k, dy = ((t.top + t.height / 2) - (c.top + c.height / 2)) / k;
+    const s = t.width / c.width;
+    chapEl.classList.add('fly');
+    cn.style.transform = `translate(${dx}px, ${dy}px) translate(-50%,-50%) scale(${s})`;
+    cn.style.color = getComputedStyle(sp.querySelector('span')).color;
+    chapT.push(setTimeout(chapEnd, 800));
+  }, 1250));
+}
+
+function goSlide(n, atEnd, stepAt) {
+  if (n < 0 || n >= SLIDES.length) return;
+  const prevSt = cur ? cur.st : null, nst = SLIDES[n].st;
+  if (!SHOT && cur && n > curI && nst !== prevSt && nst > 0) chapIntro(nst); else chapEnd();
+  const fade = $('fade'); fade.style.opacity = 1;
+  setTimeout(() => {
+    const S = SLIDES[n]; prep(S); cur = S; curI = n;
+    $('kick').textContent = S.kick || ''; $('ttl').textContent = S.title || '';
+    $('pgb').textContent = `${n + 1} / ${SLIDES.length}`;
+    glc.style.visibility = S.scene ? 'visible' : 'hidden'; $('say').style.visibility = S.noSay ? 'hidden' : 'visible';
+    buildUI(S); drawRoute(S);
+    applyStep(S, stepAt !== undefined ? Math.min(stepAt, S.steps.length - 1) : (atEnd ? S.steps.length - 1 : 0), true);
+    try { history.replaceState(null, '', '#' + (n + 1)); } catch (e) { }
+    fade.style.opacity = 0;
+    if (SHOT) { for (let k = 0; k < 160; k++) frame(.05); LB.forEach(l => l.born = 0); frame(.05); }
+  }, 220);
+}
+function next() { if (!cur) return; if (chapEl.style.display === 'block') { chapEnd(); return; } if (cur.step < cur.steps.length - 1) applyStep(cur, cur.step + 1); else goSlide(curI + 1); }
+function prev() { if (!cur) return; if (cur.step > 0) applyStep(cur, cur.step - 1); else goSlide(curI - 1, true); }
+
+/* 輸入 */
+let down = null;
+stage.addEventListener('pointerdown', e => { if (e.target.closest('.ui')) { down = null; return; } down = { x: e.clientX, y: e.clientY }; });
+stage.addEventListener('pointerup', e => {
+  if (!down) return; const moved = Math.hypot(e.clientX - down.x, e.clientY - down.y) > 6; down = null;
+  if (moved || e.target.closest('.ui')) return;
+  if (e.button === 0) next(); else if (e.button === 2) prev();
+});
+stage.addEventListener('contextmenu', e => e.preventDefault());
+addEventListener('keydown', e => {
+  const k = e.key;
+  if (['ArrowRight', 'PageDown', ' ', 'Enter'].includes(k)) { e.preventDefault(); next(); }
+  else if (['ArrowLeft', 'PageUp', 'Backspace'].includes(k)) { e.preventDefault(); prev(); }
+  else if (k === 'ArrowDown') { e.preventDefault(); goSlide(curI + 1); }
+  else if (k === 'ArrowUp') { e.preventDefault(); goSlide(curI - 1); }
+  else if (k === 'Home') goSlide(0); else if (k === 'End') goSlide(SLIDES.length - 1);
+  else if (k === 'z' || k === 'Z') goSlide(0);
+  else if (/^[1-9]$/.test(k) && !e.ctrlKey && !e.altKey && !e.metaKey) { const t = SLIDES.findIndex(s => s.st === +k - 1); if (t >= 0) goSlide(t); }
+  else if (k === 'f' || k === 'F') fs();
+  else if ((k === 'r' || k === 'R') && cur && cur.scene) { const st = cur.steps[cur.step]; if (st.cam) flyTo(camPos(cur, st), st.tgt, 1.2); }
+});
+function fs() { if (!document.fullscreenElement) document.documentElement.requestFullscreen().catch(() => { }); else document.exitFullscreen(); }
+$('bPrev').onclick = prev; $('bNext').onclick = next; $('bFs').onclick = fs;
+
+/* 主迴圈 */
+let last = performance.now();
+function loop(now) { const dt = Math.min(0.05, (now - last) / 1000); last = now; frame(dt); requestAnimationFrame(loop); }
+function frame(dt) {
+  const S = cur; if (!S) return;
+  for (const k in S.target) {
+    const v = S.target[k];
+    if (typeof v === 'number' && typeof S.params[k] === 'number') { S.params[k] += (v - S.params[k]) * Math.min(1, dt * 2.6); if (Math.abs(v - S.params[k]) < 1e-4) S.params[k] = v; }
+  }
+  if (S.scene) {
+    S.sc.update(S, dt);
+    for (const g of S.egs) S.ex[g] += (S.exT[g] - S.ex[g]) * Math.min(1, dt * 2.4);
+    for (const n in S.parts) {
+      const p = S.parts[n]; p.vis += (p.visT - p.vis) * Math.min(1, dt * 4); p.hot += (p.hotT - p.hot) * Math.min(1, dt * 5);
+      p.root.position.copy(p.base).addScaledVector(p.ex, S.ex[p.eg] || 0);
+      p.root.visible = (p.alpha ?? 1) > .02 && p.vis > .07;
+      const v = .05 + .95 * p.vis * (p.alpha ?? 1);
+      for (const r of p.mats) {
+        if (r.fill) { r.fill.opacity = r.op * v; if (!r.keepColor) r.fill.color.copy(r.base).lerp(HOT, p.hot * .6); r.fill.depthWrite = !r.noDepth && p.vis > .5 && (p.alpha ?? 1) > .5; }
+        if (r.line) { r.line.opacity = r.lop * v; r.line.color.copy(r.lbase).lerp(HOTE, p.hot); }
+      }
+    }
+    stepTween(dt); if (!tw.active) controls.update();
+    if (sizeView()) { renderer.render(S.scene3, camera); updateLabels(S); }
+    if (S.sc.panel && !pick(S, S.step, 'p', S.param)[0]) {
+      const pc = $('pc'), h = S.sc.panel(S); if (pc.dataset.dyn !== h) { pc.dataset.dyn = h; pc.innerHTML = h; }
+    }
+  }
+  if (S.roEl) for (const [el, f] of S.roEl) el.textContent = f(S);
+  if (S.ui) for (const u of S.ui) u();
+}
+
+fit();
+if (location.search.includes('shot')) stage.classList.add('notr');
+let start = 0, startStep;
+try { const m = location.hash.slice(1).split('-'); const h = parseInt(m[0], 10); if (h >= 1 && h <= SLIDES.length) start = h - 1; if (m[1]) startStep = parseInt(m[1], 10) - 1; } catch (e) { }
+goSlide(start, false, startStep);
+requestAnimationFrame(loop);
+window.__deck = {
+  goSlide, next, prev, get cur() { return cur; }, get i() { return curI; },
+  go(n, st) { return new Promise(r => { goSlide(n, false, st); setTimeout(() => { for (let i = 0; i < 90; i++) frame(1 / 30); LB.forEach(l => l.born = 0); frame(1 / 30); r('ok'); }, 300); }); }
+};
+
+</script>
+</body>
+</html>

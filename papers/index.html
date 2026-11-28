@@ -38,6 +38,11 @@
   .meta{display:flex;align-items:center;gap:10px;font-size:12.5px;color:var(--muted);margin-bottom:12px}
   .chip{color:var(--green);border:1px solid var(--pill-bd);background:var(--pill-bg);border-radius:999px;padding:2px 10px;letter-spacing:.06em}
   .chip.sci{color:var(--bg);background:var(--deep);border-color:var(--deep)}
+  .chip.sum{color:#8A5A12;background:#FBF4E6;border-color:#EBD7AE}
+  .sech{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 16px;margin:0 0 22px}
+  .sech h3{font-family:var(--serif);font-weight:700;font-size:24px;margin:0;letter-spacing:.04em}
+  .sech p{font-size:14px;color:var(--muted);margin:0;line-height:1.7}
+  .grid+.sech{margin-top:56px}
   .yr{font-family:var(--latin);font-size:16px;color:var(--green)}
   h2{font-family:var(--serif);font-weight:700;font-size:21px;line-height:1.5;margin:0 0 6px}
   .en{font-size:13.5px;line-height:1.6;color:var(--muted);margin:0 0 10px}
@@ -60,12 +65,13 @@
   <div class="wrap">
     <a class="back" href="../">← 回個人網站</a>
     <h1>論文互動簡報</h1>
-    <p class="lead">已發表期刊論文的網頁版簡報，逐步講解研究問題、方法與結果，並以 3D 示意模型呈現結構與流程。所有數據取自已發表的原文。此頁收錄開放取用（Open Access）論文。</p>
+    <p class="lead">已發表期刊論文的網頁版簡報，逐步講解研究問題、方法與結果，並以 3D 示意模型呈現結構與流程。所有數據取自已發表的原文。開放取用（Open Access）論文提供完整簡報；其餘論文提供示意摘要版。</p>
     <div class="how"><span>點擊／→ 下一步</span><span>← 上一步</span><span>↑ ↓ 換頁</span><span>F 全螢幕</span><span>拖曳旋轉 3D</span></div>
   </div>
 </header>
 <main>
   <div class="wrap">
+    <div class="sech"><h3>完整簡報</h3><p>開放取用論文：含原文圖表、逐步講解與講稿。</p></div>
     <div class="grid">
     <article class="card">
       <a class="thumb" href="AEM流場最佳化_ESE2025簡報/AEM流場最佳化_ESE2025.html" aria-label="開啟互動簡報：高效能陰離子交換膜（AEM）電解槽之 CFD 流場最佳化"><img src="_thumbs/ese2025.jpg" alt="" width="800" height="450"></a>
@@ -106,6 +112,93 @@
         <div class="act">
           <a class="btn solid" href="風機維修RAG檢索遷移_SciRep2026簡報/風機維修RAG檢索遷移_SciRep2026.html">開啟互動簡報</a>
           <a class="btn ghost" href="風機維修RAG檢索遷移_SciRep2026簡報/風機維修RAG檢索遷移_SciRep2026_offline.html" download>下載離線版（2.7 MB）</a>
+        </div>
+      </div>
+    </article>
+    </div>
+    <div class="sech"><h3>示意摘要簡報</h3><p>版權屬出版社的論文：不含期刊原圖，圖表依原文數據重繪，3D 模型為示意；完整圖表與推導請見原文。</p></div>
+    <div class="grid">
+    <article class="card">
+      <a class="thumb" href="AEM蛇形流道壓降_JPS2026摘要簡報/AEM蛇形流道壓降_JPS2026摘要.html" aria-label="開啟摘要簡報：AEM 電解槽蛇形流道壓降預測之物理機器學習混合框架"><img src="_thumbs/jps2026s.jpg" alt="" width="800" height="450"></a>
+      <div class="body">
+        <div class="meta"><span class="chip sci">SCIE</span><span class="chip sum">示意摘要</span><span class="yr">2026</span><span class="pg">12 頁</span></div>
+        <h2>AEM 電解槽蛇形流道壓降預測之物理機器學習混合框架</h2>
+        <p class="en">Physics-based machine learning framework for pressure drop prediction in anion exchange membrane electrolyzer serpentine flow channels</p>
+        <p class="jr"><em>Journal of Power Sources</em>　Vol. 677, 239937</p>
+        <p class="au">陳鵬仁 Peng-Jen Chen（單一作者）</p>
+        <div class="act">
+          <a class="btn solid" href="AEM蛇形流道壓降_JPS2026摘要簡報/AEM蛇形流道壓降_JPS2026摘要.html">開啟摘要簡報</a>
+          <a class="btn ghost" href="AEM蛇形流道壓降_JPS2026摘要簡報/AEM蛇形流道壓降_JPS2026摘要_offline.html" download>下載離線版（1.8 MB）</a>
+        </div>
+      </div>
+    </article>
+    <article class="card">
+      <a class="thumb" href="AEM衰退預測遷移學習_JCIE2026摘要簡報/AEM衰退預測遷移學習_JCIE2026摘要.html" aria-label="開啟摘要簡報：AEM 電解槽衰退預測之 PINN 跨系統遷移學習"><img src="_thumbs/jcie2026s.jpg" alt="" width="800" height="450"></a>
+      <div class="body">
+        <div class="meta"><span class="chip sci">SCIE</span><span class="chip sum">示意摘要</span><span class="yr">2026</span><span class="pg">11 頁</span></div>
+        <h2>AEM 電解槽衰退預測之 PINN 跨系統遷移學習</h2>
+        <p class="en">Cross-system transfer learning with physics-informed neural networks for anion exchange membrane water electrolyzer degradation prediction</p>
+        <p class="jr"><em>Journal of the Chinese Institute of Engineers</em>　2026 線上刊出，pp. 1–13</p>
+        <p class="au">陳鵬仁 Peng-Jen Chen（單一作者）</p>
+        <div class="act">
+          <a class="btn solid" href="AEM衰退預測遷移學習_JCIE2026摘要簡報/AEM衰退預測遷移學習_JCIE2026摘要.html">開啟摘要簡報</a>
+          <a class="btn ghost" href="AEM衰退預測遷移學習_JCIE2026摘要簡報/AEM衰退預測遷移學習_JCIE2026摘要_offline.html" download>下載離線版（1.8 MB）</a>
+        </div>
+      </div>
+    </article>
+    <article class="card">
+      <a class="thumb" href="鍛造噴塗路徑規劃_IJAMT2025摘要簡報/鍛造噴塗路徑規劃_IJAMT2025摘要.html" aria-label="開啟摘要簡報：貝氏最佳化＋蟻群演算法之自動噴塗路徑規劃"><img src="_thumbs/ijamt2025s.jpg" alt="" width="800" height="450"></a>
+      <div class="body">
+        <div class="meta"><span class="chip sci">SCIE</span><span class="chip sum">示意摘要</span><span class="yr">2025</span><span class="pg">12 頁</span></div>
+        <h2>貝氏最佳化＋蟻群演算法之自動噴塗路徑規劃</h2>
+        <p class="en">Automated spray path planning based on Bayesian optimization and ant colony optimization</p>
+        <p class="jr"><em>The International Journal of Advanced Manufacturing Technology</em>　Vol. 139(11–12), 5491–5509</p>
+        <p class="au">Ta-Jen Peng、Peng-Jen Chen（通訊）、Ting-Lun Su、Chung-Chieh Lin</p>
+        <div class="act">
+          <a class="btn solid" href="鍛造噴塗路徑規劃_IJAMT2025摘要簡報/鍛造噴塗路徑規劃_IJAMT2025摘要.html">開啟摘要簡報</a>
+          <a class="btn ghost" href="鍛造噴塗路徑規劃_IJAMT2025摘要簡報/鍛造噴塗路徑規劃_IJAMT2025摘要_offline.html" download>下載離線版（1.9 MB）</a>
+        </div>
+      </div>
+    </article>
+    <article class="card">
+      <a class="thumb" href="機械手臂振動控制_JCSME2026摘要簡報/機械手臂振動控制_JCSME2026摘要.html" aria-label="開啟摘要簡報：B-Spline 軌跡與 L-BFGS-B 之高速機械手臂振動抑制"><img src="_thumbs/jcsme2026s.jpg" alt="" width="800" height="450"></a>
+      <div class="body">
+        <div class="meta"><span class="chip sci">SCIE</span><span class="chip sum">示意摘要</span><span class="yr">2026</span><span class="pg">10 頁</span></div>
+        <h2>B-Spline 軌跡與 L-BFGS-B 之高速機械手臂振動抑制</h2>
+        <p class="en">High-Speed Robotic Manipulator Vibration Control via B-Spline Trajectory Generation and L-BFGS-B Optimization</p>
+        <p class="jr"><em>Journal of the Chinese Society of Mechanical Engineers</em>　Vol. 47, pp. 129–138</p>
+        <p class="au">Peng-Jen Chen（第一）、Ta-Jen Peng（通訊）、Ching-Li Liu、En-Cheng Liou</p>
+        <div class="act">
+          <a class="btn solid" href="機械手臂振動控制_JCSME2026摘要簡報/機械手臂振動控制_JCSME2026摘要.html">開啟摘要簡報</a>
+          <a class="btn ghost" href="機械手臂振動控制_JCSME2026摘要簡報/機械手臂振動控制_JCSME2026摘要_offline.html" download>下載離線版（1.9 MB）</a>
+        </div>
+      </div>
+    </article>
+    <article class="card">
+      <a class="thumb" href="核能材料防腐技術_工業材料2025摘要簡報/核能材料防腐技術_工業材料2025摘要.html" aria-label="開啟摘要簡報：前瞻核能應用材料之防腐技術分析"><img src="_thumbs/im2025s.jpg" alt="" width="800" height="450"></a>
+      <div class="body">
+        <div class="meta"><span class="chip">技術專文</span><span class="chip sum">示意摘要</span><span class="yr">2025</span><span class="pg">10 頁</span></div>
+        <h2>前瞻核能應用材料之防腐技術分析</h2>
+        <p class="en">Analysis of Corrosion Prevention Technologies for Advanced Nuclear Energy Application Materials</p>
+        <p class="jr"><em>工業材料雜誌</em>　第 467 期，頁 135–142</p>
+        <p class="au">周宜欣、陳鵬仁、顏溪成</p>
+        <div class="act">
+          <a class="btn solid" href="核能材料防腐技術_工業材料2025摘要簡報/核能材料防腐技術_工業材料2025摘要.html">開啟摘要簡報</a>
+          <a class="btn ghost" href="核能材料防腐技術_工業材料2025摘要簡報/核能材料防腐技術_工業材料2025摘要_offline.html" download>下載離線版（1.8 MB）</a>
+        </div>
+      </div>
+    </article>
+    <article class="card">
+      <a class="thumb" href="電解槽近膜流場_太陽能學刊2024摘要簡報/電解槽近膜流場_太陽能學刊2024摘要.html" aria-label="開啟摘要簡報：電解槽近膜流場特性數值模擬研究"><img src="_thumbs/sne2024s.jpg" alt="" width="800" height="450"></a>
+      <div class="body">
+        <div class="meta"><span class="chip">國內期刊</span><span class="chip sum">示意摘要</span><span class="yr">2024</span><span class="pg">11 頁</span></div>
+        <h2>電解槽近膜流場特性數值模擬研究</h2>
+        <p class="en">Numerical Investigation of Near-Membrane Flow Field Characteristics in Electrolyzer</p>
+        <p class="jr"><em>太陽能及新能源學刊</em>　第 26 卷第 1 期，頁 8–15</p>
+        <p class="au">林志嘉、陳鵬仁、許豐家、黃靖穎</p>
+        <div class="act">
+          <a class="btn solid" href="電解槽近膜流場_太陽能學刊2024摘要簡報/電解槽近膜流場_太陽能學刊2024摘要.html">開啟摘要簡報</a>
+          <a class="btn ghost" href="電解槽近膜流場_太陽能學刊2024摘要簡報/電解槽近膜流場_太陽能學刊2024摘要_offline.html" download>下載離線版（1.8 MB）</a>
         </div>
       </div>
     </article>

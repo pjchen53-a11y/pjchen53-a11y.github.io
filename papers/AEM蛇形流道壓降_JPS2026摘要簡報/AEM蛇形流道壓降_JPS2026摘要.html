@@ -1,0 +1,1311 @@
+<!DOCTYPE html>
+<!--
+  互動簡報範本（1600×900 舞台，自動縮放）
+  ─ 要改的地方都在 <script type="module"> 裡「全域設定」與「簡報內容（DECK）」兩段，其餘是引擎，不用動。
+  ─ 編輯時：Three.js 從 CDN 載入，需要網路；用瀏覽器直接開這個檔就能預覽。
+  ─ 正式場合：執行 python build_offline.py 本檔.html，產生可離線、可雙擊開啟的單一檔。
+  ─ 完整說明見範本資料夾「使用說明.md」。
+-->
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>蛇形流道壓降 PIML｜示意摘要｜JPS 2026</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#eef3ee; --ink:#1c2a33; --muted:#5f707a; --line:#c3cfca; --blue:#2d5f8f; --blue2:#86aacb;
+  --accent:#e07b24; --acc2:#fdecdc; --green:#2f7d4a; --red:#b8321a; --panel:rgba(255,255,255,.86);
+  --mono:"JetBrains Mono",Consolas,monospace;
+  --ez:cubic-bezier(.65,0,.35,1);
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;background:#101416;overflow:hidden;font-family:"Noto Sans TC","Microsoft JhengHei","PingFang TC",sans-serif;color:var(--ink)}
+#stage{position:absolute;left:50%;top:50%;width:1600px;height:900px;background:radial-gradient(ellipse at 70% 40%,#f7faf6 0%,var(--bg) 70%);overflow:hidden;transform-origin:center center;user-select:none}
+
+/* ---------- 版面方框 ---------- */
+.box{position:absolute;background:var(--panel);border:1.5px solid #b9c8c2;border-radius:12px;overflow:hidden;
+  transition:left .8s var(--ez),top .8s var(--ez),width .8s var(--ez),height .8s var(--ez),opacity .45s,border-color .45s,background .45s;
+  box-shadow:0 6px 22px rgba(30,50,60,.06)}
+#hdr{left:40px;top:24px;width:860px;height:112px;padding:16px 28px 0 30px;border-left:6px solid var(--accent)}
+#kick{font-size:15px;letter-spacing:.16em;color:#5c7f9e;font-weight:500;white-space:nowrap}
+#ttl{margin-top:6px;font-size:36px;font-weight:900;line-height:1.2;white-space:nowrap}
+#pgb{position:absolute;right:18px;top:14px;font-family:var(--mono);font-size:13px;color:#7d8f9b;border:1px solid #c6d1cc;border-radius:4px;padding:2px 8px;background:#fff}
+#content{left:40px;top:152px;width:860px;height:600px;padding:26px 34px}
+#model{left:920px;top:24px;width:640px;height:544px;background:radial-gradient(ellipse at 50% 45%,#ffffff 0%,#f2f6f3 80%)}
+#mview{position:absolute;inset:0}
+#gl{position:absolute;left:0;top:0;width:100%;height:100%;display:block}
+#lbl{position:absolute;inset:0;pointer-events:none}
+#lbl svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+#mtag{position:absolute;left:14px;top:10px;font-size:12.5px;color:#7d8f9b;pointer-events:none;letter-spacing:.04em}
+#mtag b{color:var(--accent);font-weight:700;margin-right:6px}
+#param{left:920px;top:584px;width:640px;height:168px;padding:14px 20px}
+#say{position:absolute;left:40px;right:40px;top:768px;height:56px;display:flex;align-items:center;gap:14px;z-index:6;pointer-events:none}
+#say .no{font-family:var(--mono);font-size:14px;color:#fff;background:var(--accent);border-radius:20px;padding:5px 12px;white-space:nowrap}
+#say .tx{flex:1;font-size:21px;line-height:1.4;color:#22323c;background:rgba(255,255,255,.92);border:1px solid var(--line);border-left:5px solid var(--accent);border-radius:8px;padding:9px 16px;box-shadow:0 4px 14px rgba(30,50,60,.06);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;transition:opacity .25s}
+#dots{display:flex;gap:6px;flex-wrap:nowrap}
+#dots b{width:10px;height:10px;border-radius:50%;background:#c6d1cc}
+#dots b.on{background:var(--accent)} #dots b.done{background:#e9b48a}
+
+/* ---------- 版面模式 ---------- */
+#stage.L-wide #hdr{width:540px}
+#stage.L-wide #ttl{font-size:30px;margin-top:10px}
+#stage.L-wide #content{width:540px}
+#stage.L-wide #model{left:600px;width:960px}
+#stage.L-wide #param{left:600px;width:960px}
+#stage.L-flat #hdr{width:1520px}
+#stage.L-flat #content{width:1520px}
+#stage.L-flat #model{left:1640px;opacity:0}
+#stage.L-flat #param{left:1640px;opacity:0}
+#stage.L-cover #hdr{opacity:0;top:-140px}
+#stage.L-cover #content{top:40px;height:712px;width:800px;background:transparent;border-color:transparent;box-shadow:none;padding:60px 30px 0 40px}
+#stage.L-cover #model{left:780px;top:40px;width:800px;height:712px;background:transparent;border-color:transparent;box-shadow:none}
+#stage.L-cover #param{top:930px;opacity:0}
+
+/* ---------- 內容排版 ---------- */
+.ci{height:100%;display:flex;flex-direction:column;gap:16px;font-size:25px;line-height:1.55;animation:fin .45s ease both}
+@keyframes fin{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+[data-s]{opacity:0;transform:translateY(10px);transition:opacity .45s,transform .45s,background .35s,border-color .35s,filter .35s}
+[data-s].vis{opacity:1;transform:none}
+.dim{opacity:.32!important;filter:saturate(.4)}
+.pt{border-left:4px solid var(--blue2);padding:4px 0 4px 16px;transition:border-color .35s,background .35s}
+.pt b{display:block;font-size:26px;font-weight:700;color:var(--blue);line-height:1.35}
+.pt span{display:block;font-size:22px;color:#3b4a53;line-height:1.5}
+.pt.on,.on>.pt{border-left-color:var(--accent);background:linear-gradient(90deg,var(--acc2),rgba(253,236,220,0))}
+.pt.on b{color:#a84e0e}
+.lead{font-size:27px;font-weight:700;line-height:1.45}
+.lead em{font-style:normal;color:var(--accent)}
+.eq{font-family:"Cambria Math","Times New Roman",serif;font-size:29px;text-align:center;background:#f4f8f5;border:1px solid #cfdcd5;border-radius:10px;padding:12px 16px;color:#1d3446}
+.eq small{display:block;font-family:"Noto Sans TC",sans-serif;font-size:17px;color:var(--muted);margin-top:4px}
+.note{font-size:18px;color:var(--muted);line-height:1.55}
+.note b{color:var(--red)}
+.warn{font-size:20px;color:#7a3a10;background:#fff4ea;border:1px solid #f0c7a3;border-radius:8px;padding:10px 14px;line-height:1.5}
+.big{white-space:nowrap;font-family:var(--mono);font-weight:700;color:var(--accent);line-height:1}
+.mono{font-family:var(--mono)}
+.row{display:flex;gap:22px;align-items:stretch}
+.col{display:flex;flex-direction:column;gap:14px;flex:1;min-width:0}
+.grow{flex:1;min-height:0}
+.fig{display:flex;flex-direction:column;gap:6px;min-height:0;min-width:0}
+.fig .im{flex:1;min-height:0;background:#fff;border:1px solid #d3ddd8;border-radius:8px;display:flex;align-items:center;justify-content:center;overflow:hidden}
+.fig img{max-width:100%;max-height:100%;object-fit:contain;display:block}
+.fig .cap{font-size:17px;color:var(--muted);line-height:1.4}
+.fig .cap b{color:var(--ink)}
+.chip{display:inline-block;font-size:17px;border:1px solid #b9c6c1;border-radius:20px;padding:1px 12px;margin-right:6px;background:#fff;color:#3b4a53;vertical-align:middle}
+.chip.a{border-color:var(--accent);color:#a84e0e;background:var(--acc2)}
+
+/* 卡片 */
+.cards{display:grid;gap:16px}
+.card{background:#fff;border:1.5px solid #cbd7d1;border-radius:12px;padding:16px 18px;display:flex;flex-direction:column;gap:6px;transition:border-color .35s,box-shadow .35s,background .35s}
+.card .n{font-family:var(--mono);font-size:15px;color:var(--accent);font-weight:700;letter-spacing:.08em}
+.card b{font-size:25px;color:var(--ink);line-height:1.3}
+.card span{font-size:20px;color:#4c5b64;line-height:1.5}
+.card.on{border-color:var(--accent);box-shadow:0 0 0 4px rgba(224,123,36,.15);background:#fffaf5}
+
+/* 表格 */
+.tb{width:100%;border-collapse:collapse;font-size:21px;background:#fff;border-radius:10px;overflow:hidden}
+.tb th,.tb td{padding:9px 12px;border-bottom:1px solid #dbe4df;text-align:center;transition:background .35s,color .35s}
+.tb.tight td{padding:6px 12px}
+.tb th{font-size:16px;color:var(--muted);font-weight:700;background:#f2f6f3;line-height:1.35}
+.tb td:first-child,.tb th:first-child{text-align:left}
+.tb td.n{font-family:var(--mono)}
+.tb .hc{background:#fff1e4;color:#9a4a0c;font-weight:700}
+.tb tr.hr td{background:#fff6ec}
+.tb td.best{color:var(--accent);font-weight:800}
+
+/* 長條 */
+.bars{display:flex;flex-direction:column;gap:10px}
+.bar{display:grid;grid-template-columns:150px 1fr 96px;align-items:center;gap:12px;font-size:20px}
+.bar i{display:block;height:24px;border-radius:5px;background:var(--blue2);width:0;transition:width 1s var(--ez)}
+.bar.on i{background:var(--accent)}
+.bar .v{font-family:var(--mono);font-size:19px;text-align:right}
+
+/* 封面 */
+.cv-k{font-size:16px;letter-spacing:.2em;color:#5c7f9e;font-weight:500}
+.cv h1{font-size:56px;font-weight:900;line-height:1.22;margin-top:20px}
+.cv h1 em{font-style:normal;color:var(--accent)}
+.cv .s{font-size:24px;color:#4c5b64;margin-top:22px;line-height:1.6}
+.cv .a{font-size:20px;color:#3b4a53;margin-top:30px;line-height:1.7}
+.howto{margin-top:34px;display:flex;flex-wrap:wrap;gap:10px}
+.howto span{font-size:15px;color:#4c5b64;border:1px solid var(--line);background:rgba(255,255,255,.8);border-radius:6px;padding:6px 11px}
+.howto b{color:var(--accent);margin-right:6px}
+
+/* ---------- 參數面板 ---------- */
+#param{display:flex;flex-direction:column;gap:8px}
+#ro{display:flex;gap:10px}
+#ro:empty{display:none}
+#ro .r{flex:1;min-width:0;border-right:1px solid #e0e7e3;padding-right:8px}
+#ro .r:last-child{border-right:0}
+#ro .l{font-size:13px;color:var(--muted);letter-spacing:.03em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#ro .v{font-family:var(--mono);font-size:23px;font-weight:600;color:#22323c;line-height:1.2;white-space:nowrap}
+#ro .v small{font-size:13px;color:var(--muted);margin-left:3px;font-weight:400}
+#ro .r.hi .v{color:var(--accent)}
+#pc{font-size:17.5px;line-height:1.55;color:#33434c;flex:1;min-height:0}
+#pc b{color:var(--blue)}
+#pc .lg{display:flex;flex-wrap:wrap;gap:4px 16px}
+#pc .lg span{display:flex;align-items:center;gap:8px}
+#pc .lg i{display:inline-block;width:22px;height:10px;border-radius:3px}
+.cbar{height:14px;border-radius:3px;background:linear-gradient(90deg,#00008f,#0000ff,#00ffff,#7fff7f,#ffff00,#ff7f00,#ff0000,#7f0000)}
+.cbt{display:flex;justify-content:space-between;font-family:var(--mono);font-size:12.5px;color:var(--muted)}
+.rbars{display:flex;align-items:flex-end;gap:8px;height:58px}
+.rbars div{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;font-family:var(--mono);font-size:12px;color:var(--muted)}
+.rbars i{display:block;width:100%;background:var(--blue2);border-radius:3px 3px 0 0}
+.rbars div.on i{background:var(--accent)}
+#mbtn{position:absolute;right:12px;top:8px;z-index:3}
+#mbtn button{font:inherit;font-size:12.5px;border:1px solid #b9c6c1;background:rgba(255,255,255,.9);color:#2b3a43;border-radius:6px;padding:3px 9px;cursor:pointer}
+#mbtn button:hover{border-color:var(--accent)}
+#ctrl{position:absolute;right:14px;bottom:12px;display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;max-width:620px}
+#ctrl button{font:inherit;font-size:13px;border:1px solid #b9c6c1;background:#f7faf8;color:#2b3a43;border-radius:6px;padding:4px 10px;cursor:pointer}
+#ctrl button:hover{border-color:var(--accent)}
+#ctrl button.on{background:var(--accent);border-color:var(--accent);color:#fff}
+
+/* ---------- 標籤 ---------- */
+.tag{position:absolute;background:rgba(255,255,255,.95);border:1px solid #98aab6;border-radius:3px;padding:3px 8px;font-size:14.5px;line-height:1.35;color:#1f2d36;white-space:nowrap;transition:opacity .35s;box-shadow:0 2px 8px rgba(30,50,60,.08)}
+.tag small{display:block;font-size:12px;color:#5b6c77}
+.tag.hot{border-color:var(--accent);color:#9a4a0c}
+
+/* ---------- 進度路線 ---------- */
+#route{position:absolute;left:0;right:0;top:834px;height:66px;z-index:4;pointer-events:none}
+#route .ln{position:absolute;left:80px;right:80px;top:30px;height:2px;background:#bccbd6}
+#route .prog{position:absolute;left:80px;top:30px;height:2px;background:var(--accent);transition:width .6s}
+#route .st{position:absolute;top:24px;transform:translateX(-50%);text-align:center}
+#route .st b{display:block;width:13px;height:13px;border-radius:50%;background:#fff;border:2px solid #8fa6b8;margin:0 auto}
+#route .st span{position:absolute;left:50%;top:18px;transform:translateX(-50%);white-space:nowrap;font-size:13px;color:#7d8f9b}
+#route .st.past b{background:#e9b48a;border-color:#e9b48a}
+#route .st.cur b{background:var(--accent);border-color:var(--accent);box-shadow:0 0 0 5px rgba(224,123,36,.18)}
+#route .st.cur span{color:var(--accent);font-weight:700;font-size:14px}
+
+#tools{position:absolute;right:20px;top:848px;z-index:7;display:flex;gap:6px}
+#tools button{border:1px solid #b9c6c1;background:rgba(255,255,255,.9);border-radius:6px;width:32px;height:28px;cursor:pointer;font-size:15px;color:#33434c}
+#tools button:hover{border-color:var(--accent)}
+#fade{position:absolute;inset:0;background:var(--bg);opacity:0;pointer-events:none;z-index:20;transition:opacity .22s}
+#err{position:absolute;inset:0;display:none;align-items:center;justify-content:center;z-index:30;background:var(--bg);font-size:22px;color:#7a2f12;text-align:center;line-height:1.8}
+#pc .ci{font-size:inherit;line-height:inherit;gap:6px;animation:none}
+.tb td.on{background:#fff1e4;color:#9a4a0c;font-weight:800}
+.tb tr.on td{background:#fff6ec}
+#stage.notr .box,#stage.notr [data-s],#stage.notr .bar i{transition:none!important}
+#stage.notr .ci{animation:none!important}
+
+.refs{list-style:none;display:flex;flex-direction:column;gap:14px}
+.refs li{display:grid;grid-template-columns:62px 1fr;gap:8px;font-size:21px;line-height:1.5;color:#33434c}
+.refs li b{font-family:var(--mono);color:var(--accent);font-size:20px}
+.refs li i{color:var(--blue)}
+.card.pain{border-color:#e6a98a}.card.pain .n{color:#b8321a}.card.pain.on{border-color:#b8321a;box-shadow:0 0 0 4px rgba(184,50,26,.14);background:#fff6f2}
+@keyframes kwpop{0%{font-size:1em}45%{font-size:2em}100%{font-size:1.5em}}
+.kw{font-style:normal;font-weight:900;font-size:1em;line-height:1.1;color:#d0281a}
+.vis .kw{animation:kwpop .9s cubic-bezier(.3,1.4,.5,1) .15s forwards}
+.pt.pain b{color:#b8321a}.pt.pain.on{border-left-color:#b8321a;background:linear-gradient(90deg,#fdebe6,rgba(253,235,230,0))}
+.flowband{position:absolute;left:0;right:0;top:168px;height:210px;pointer-events:none}
+.flowband svg{width:100%;height:100%;overflow:visible;display:block}
+.fb-track{fill:none;stroke:var(--line);stroke-width:12;stroke-linecap:round;opacity:.55}
+.fb-flow{fill:none;stroke:var(--accent);stroke-width:4;stroke-linecap:round;stroke-dasharray:3 22;opacity:.7;animation:fbdash .3s linear infinite}
+@keyframes fbdash{to{stroke-dashoffset:-125}}
+.fb-dot{fill:var(--accent)}
+.fb-arrow{fill:var(--accent);opacity:.85}
+.fb-node{fill:var(--bg);stroke:var(--accent);stroke-width:3}
+.fb-num{fill:var(--accent);font-family:var(--mono);font-size:17px;font-weight:700}
+.fb-pill{fill:var(--bg);stroke:var(--accent);stroke-width:1.5}
+.fb-lbl{fill:var(--ink);font-size:19px;font-weight:700;font-family:"Noto Sans TC","Microsoft JhengHei",sans-serif}
+.pm{font-style:normal;font-family:var(--mono);font-weight:800;font-size:1.08em;color:var(--accent);background:var(--acc2);border-radius:5px;padding:0 6px;margin:0 1px;white-space:nowrap}
+#mtag{font-size:15px;top:12px;left:16px;z-index:3}#mtag b{margin-right:0}
+.ured{display:block;margin-top:4px;color:#c0392b;font-size:25px}
+#route .st{top:20px}#route .st b{width:21px;height:21px;line-height:17px;font-size:11.5px;font-weight:700;font-family:var(--mono);color:#6b7f8d}#route .st span{top:25px}#route .st.past b{color:#7a3d12}#route .st.cur b{color:#fff}
+#chap{position:absolute;inset:0;z-index:30;display:none;pointer-events:none}
+#chap .bg{position:absolute;inset:0;background:var(--bg);opacity:0;transition:opacity .45s}
+#chap .ck{position:absolute;left:0;right:0;top:322px;text-align:center;font-family:var(--mono);font-size:26px;letter-spacing:.35em;color:var(--accent);opacity:0;transition:opacity .35s}
+#chap .cl{position:absolute;left:640px;width:320px;top:560px;height:4px;border-radius:2px;background:var(--accent);transform:scaleX(0);transition:transform .7s cubic-bezier(.2,.8,.2,1),opacity .3s}
+#chap .cn{position:absolute;left:800px;top:450px;font-size:112px;font-weight:900;letter-spacing:.04em;color:var(--ink);white-space:nowrap;opacity:0;transform:translate(-50%,-50%) scale(1.06);transition:transform .45s ease-out,opacity .45s}
+#chap.in .bg{opacity:1}#chap.in .ck{opacity:1}#chap.in .cl{transform:scaleX(1)}#chap.in .cn{opacity:1;transform:translate(-50%,-50%) scale(1)}
+#chap.fly .bg{opacity:0;transition:opacity .6s}#chap.fly .ck,#chap.fly .cl{opacity:0}
+#chap.fly .cn{transition:transform .75s cubic-bezier(.65,0,.25,1),color .75s,font-weight .75s}
+#route .st.wait span{visibility:hidden}
+.fold{display:flex;flex-direction:column;gap:inherit;max-height:420px;overflow:hidden;transition:max-height .6s cubic-bezier(.4,0,.2,1),opacity .4s,margin .6s}
+.fold.gone{max-height:0;opacity:0;margin-bottom:-18px}
+.cmp .fig .cap{font-size:16px}
+.h2c{display:flex;flex-direction:column;gap:10px}
+.h2c div{display:grid;grid-template-columns:104px 1fr;align-items:center;gap:14px;font-size:22px;line-height:1.4;color:var(--muted)}
+.h2c i{font-style:normal;text-align:center;font-weight:700;font-size:21px;color:#fff;border-radius:6px;padding:4px 0}
+.h2c i.g{background:#7d8790}.h2c i.b{background:#2f6aa3}.h2c i.gr{background:#2f8f55}
+.h2c div.gr{color:var(--ink);font-weight:700}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:22px}
+.stats div{display:flex;flex-direction:column;gap:10px;font-size:18px;line-height:1.35;color:var(--muted)}
+.stats .big{font-size:42px}
+.h2t{font-size:21px}.h2t th{font-size:17px}.h2t td{padding:11px 12px}
+.tb th.on{background:#fff1e4;color:#9a4a0c}
+</style>
+<script type="importmap">
+{"imports": {"three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js", "three/addons/controls/OrbitControls.js": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/controls/OrbitControls.js"}}
+</script>
+</head>
+<body>
+<div id="stage" class="L-flat">
+  <div id="hdr" class="box"><div id="kick"></div><div id="ttl"></div><div id="pgb"></div></div>
+  <div id="content" class="box"></div>
+  <div id="model" class="box"><div id="mview"><canvas id="gl"></canvas><div id="lbl"><svg id="lsvg"></svg></div></div><div id="mtag"></div><div id="mbtn" class="ui"></div></div>
+  <div id="param" class="box"><div id="ro"></div><div id="pc"></div><div id="ctrl" class="ui"></div></div>
+  <div id="say"><span class="no" id="sayno"></span><span class="tx" id="saytx"></span><span id="dots"></span></div>
+  <div id="route"></div>
+  <div id="tools" class="ui"><button id="bPrev" title="上一步">‹</button><button id="bNext" title="下一步">›</button><button id="bFs" title="全螢幕 (F)">⛶</button></div>
+  <div id="fade"></div>
+  <div id="err"></div>
+</div>
+<script>
+window.addEventListener('error',function(ev){var e=document.getElementById('err');if(e){e.style.display='flex';e.innerHTML='程式錯誤：'+(ev.message||'')+'<br>行 '+(ev.lineno||'');}});
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+/* ================= 基本設定 ================= */
+const W = 1600, H = 900, D = Math.PI / 180, TAU = Math.PI * 2;
+const $ = id => document.getElementById(id);
+const stage = $('stage'), glc = $('gl'), mview = $('mview');
+const C = {
+  plate: '#e4ebe6', plate2: '#d6e0e6', steel: '#c8d1d8', dark: '#5a6772', edge: '#2d5f8f', blue: '#2d5f8f', blue2: '#86aacb',
+  accent: '#e07b24', chan: '#36536a', sponge: '#a7b1b8', mem: '#e6b84d', cat: '#3a3f44', ion: '#8e5bd6', green: '#2f9e6a', gray: '#b8c4cc', red: '#d0453a'
+};
+const HOT = new THREE.Color('#f0a35e'), HOTE = new THREE.Color('#c25a10');
+
+const renderer = new THREE.WebGLRenderer({ canvas: glc, antialias: true, alpha: true });
+renderer.setClearColor(0x000000, 0);
+const camera = new THREE.PerspectiveCamera(36, 1, 0.1, 800);
+camera.up.set(0, 0, 1); camera.position.set(10, -20, 12);
+const controls = new OrbitControls(camera, glc);
+controls.enableDamping = true; controls.dampingFactor = 0.08; controls.rotateSpeed = 0.7; controls.autoRotateSpeed = 0.9;
+
+let K = 1, PR = 1, VW = 0, VH = 0, VPR = 0;
+function fit() {
+  K = Math.min(innerWidth / W, innerHeight / H);
+  stage.style.transform = `translate(-50%,-50%) scale(${K})`;
+  PR = Math.min(2.5, (devicePixelRatio || 1) * K);
+}
+addEventListener('resize', fit);
+function sizeView() {
+  const w = mview.clientWidth, h = mview.clientHeight;
+  if (!w || !h) return false;
+  if (w !== VW || h !== VH || PR !== VPR) {
+    VW = w; VH = h; VPR = PR;
+    renderer.setPixelRatio(PR); renderer.setSize(w, h, false);
+    camera.aspect = w / h; camera.updateProjectionMatrix();
+  }
+  return true;
+}
+
+/* ================= 小工具 ================= */
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const smooth = t => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); };
+const ease = t => t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+const lerp = (a, b, t) => a + (b - a) * t;
+const fmt = (v, d = 2) => (Math.abs(v) < 1e-12 ? 0 : v).toFixed(d);
+const V3 = a => new THREE.Vector3(...a);
+function rng(seed) { let s = (seed >>> 0) || 1; return () => { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 4294967296; }; }
+
+function circleShape(r) { const s = new THREE.Shape(); s.absarc(0, 0, r, 0, TAU, false); return s; }
+function circlePath(x, y, r) { const p = new THREE.Path(); p.absarc(x, y, r, 0, TAU, true); return p; }
+function extrude(shape, w, seg = 48) { const g = new THREE.ExtrudeGeometry(shape, { depth: w, bevelEnabled: false, curveSegments: seg }); g.translate(0, 0, -w / 2); return g; }
+function cylZ(r, len, seg = 48, open = false) { return new THREE.CylinderGeometry(r, r, len, seg, 1, open).rotateX(Math.PI / 2); }
+function cylX(r, len, seg = 24) { return new THREE.CylinderGeometry(r, r, len, seg).rotateZ(Math.PI / 2); }
+
+/* ================= 零件系統（聚焦 / 高亮 / 爆炸） ================= */
+function part(S, name, { pos = [0, 0, 0], ex = [0, 0, 0], eg = 'main' } = {}) {
+  const root = new THREE.Group(), spin = new THREE.Group(); root.add(spin); root.position.set(...pos); S.world.add(root);
+  const p = { name, root, spin, base: V3(pos), ex: V3(ex), eg, mats: [], vis: 1, visT: 1, hot: 0, hotT: 0 };
+  S.parts[name] = p; if (!S.egs.includes(eg)) S.egs.push(eg); return p;
+}
+function addMesh(p, geo, color, o = {}) {
+  const fill = new THREE.MeshStandardMaterial({
+    color, transparent: true, opacity: o.op ?? 0.95, metalness: o.metal ?? 0.12, roughness: o.rough ?? 0.55,
+    side: o.side ?? THREE.FrontSide, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1, map: o.map || null,
+    emissive: o.emissive || '#000000'
+  });
+  const mesh = new THREE.Mesh(geo, fill);
+  if (o.pos) mesh.position.set(...o.pos); if (o.z !== undefined) mesh.position.z = o.z;
+  if (o.rz) mesh.rotation.z = o.rz;
+  (o.parent || p.spin).add(mesh);
+  const rec = { fill, base: new THREE.Color(color), op: fill.opacity, noDepth: !!o.noDepth };
+  if (o.noDepth) { fill.depthWrite = false; mesh.renderOrder = 2; }
+  if (o.edges !== false) {
+    const lg = new THREE.EdgesGeometry(geo, o.ang ?? 30);
+    const lm = new THREE.LineBasicMaterial({ color: o.edge || C.edge, transparent: true, opacity: o.eop ?? 0.7 });
+    mesh.add(new THREE.LineSegments(lg, lm));
+    rec.line = lm; rec.lbase = new THREE.Color(o.edge || C.edge); rec.lop = lm.opacity;
+  }
+  if (!o.free) p.mats.push(rec);
+  mesh.userData.rec = rec; return mesh;
+}
+function addObj(p, obj, mat, color, op = 1, parent) {
+  (parent || p.spin).add(obj);
+  const rec = mat.isLineBasicMaterial || mat.isLineDashedMaterial ? { line: mat, lbase: new THREE.Color(color), lop: op } : { fill: mat, base: new THREE.Color(color), op };
+  p.mats.push(rec); return obj;
+}
+function clearPart(p) {
+  for (const ch of [...p.spin.children]) { p.spin.remove(ch); ch.traverse(o => { o.geometry && o.geometry.dispose(); o.material && o.material.dispose && o.material.dispose(); }); }
+  p.mats = [];
+}
+function dashCircle(p, r, z, color, dash = .22) {
+  const pts = []; for (let i = 0; i <= 160; i++) { const a = i / 160 * TAU; pts.push(new THREE.Vector3(r * Math.cos(a), r * Math.sin(a), z)); }
+  const g = new THREE.BufferGeometry().setFromPoints(pts);
+  const m = new THREE.LineDashedMaterial({ color, dashSize: dash, gapSize: dash * .8, transparent: true });
+  const l = new THREE.Line(g, m); l.computeLineDistances(); return addObj(p, l, m, color, 1);
+}
+function arrow(p, from, dir, len, color, r = .09) {
+  const d = V3(dir).normalize(), g = new THREE.Group(); p.spin.add(g);
+  const sh = cylZ(r, len * .74, 16).rotateX(-Math.PI / 2); // 沿 +y
+  const cn = new THREE.ConeGeometry(r * 2.4, len * .26, 20);
+  const m1 = addMesh(p, sh, color, { edges: false, parent: g, op: 1 }); m1.position.y = len * .37;
+  const m2 = addMesh(p, cn, color, { edges: false, parent: g, op: 1 }); m2.position.y = len * .87;
+  g.position.set(...from); g.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d);
+  return g;
+}
+const match = (n, list) => list.some(f => f.endsWith('*') ? n.startsWith(f.slice(0, -1)) : n === f);
+function canvasTex(w, h, fn) {
+  const c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d'); fn(x, w, h);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
+}
+function jet(t) { t = clamp(t, 0, 1); return [clamp(1.5 - Math.abs(4 * t - 3), 0, 1), clamp(1.5 - Math.abs(4 * t - 2), 0, 1), clamp(1.5 - Math.abs(4 * t - 1), 0, 1)]; }
+
+//@@CONFIG_START（以下到 LIB_START：圖片與全域設定）
+/* 示意摘要版內容檔：P.-J. Chen, J. Power Sources 677 (2026) 239937
+   不含期刊原圖；圖表依原文內文與表格數字重繪（長條寬度、SVG 座標由 python 計算），3D 為示意模型。
+   用法：python make_deck.py deck_template.html content.js AEM蛇形流道壓降_JPS2026摘要.html --title "..." */
+const IMG = {};
+
+/* MLP 架構（原文 §3.2、§3.3.4：6–32–16–8–1） */
+const MLP_LAYERS = [6, 32, 16, 8, 1];
+
+//@@LIB_START（以下到 DECK_START：場景與工具，通常不用改）
+const spongeTex = () => canvasTex(512, 512, (x, w, h) => {
+  x.fillStyle = '#c3ccd2'; x.fillRect(0, 0, w, h); const r = rng(5);
+  for (let i = 0; i < 2600; i++) { x.fillStyle = r() < .5 ? 'rgba(90,103,114,.55)' : 'rgba(255,255,255,.7)'; x.beginPath(); x.arc(r() * w, r() * h, .6 + r() * 2.2, 0, TAU); x.fill(); }
+});
+
+const mlpParams = L => L.slice(1).reduce((a, b, i) => a + L[i] * b + b, 0);
+const legend = (layers, extra = []) => `<div class="lg">${[...new Map(layers.map(l => [l.label, l])).values()].map(l => `<span><i style="background:${l.type === 'porous' ? '#c3ccd2' : (l.color || C.plate2)}"></i>${l.label}</span>`).join('')}${extra.map(([c, t]) => `<span><i style="background:${c}"></i>${t}</span>`).join('')}</div>`;
+
+const SCENES = {};
+
+/* =====================================================================
+   場景 stack：多層堆疊結構（可爆炸拆解、聚焦、粒子流）
+   sopt：{ layers, ptc, gap }
+   ===================================================================== */
+SCENES.stack = (o) => {
+  const LAY = o.layers || (typeof DEF_LAYERS !== 'undefined' ? DEF_LAYERS : []), R = 8, mid = (LAY.length - 1) / 2, PT = o.ptc === undefined ? null : o.ptc;
+  const labels = {};
+  LAY.forEach((l, i) => {
+    const sq = l.type === 'plate' || l.type === 'film', c = sq ? 9.2 : R * .72, right = i % 2 === 0;
+    labels[l.id] = { p: l.id, at: [right ? c : -c, -c, 0], t: l.label || l.id, s: l.sub, dx: right ? 60 : -60, dy: ((i % 3) - 1) * 24, hot: !!l.hot };
+  });
+  if (PT && PT.label) labels.ptc = { p: 'ptc', at: [0, 0, 0], t: PT.label, dx: 150, dy: -40 };
+  return {
+    params: { ptc: 0 },
+    camScale: 1,
+    build(S) {
+      const tot = LAY.reduce((a, l) => a + l.th, 0), sp = spongeTex(); let z = -tot / 2;
+      LAY.forEach((l, i) => {
+        const zc = z + l.th / 2; z += l.th;
+        const p = part(S, l.id, { pos: [0, 0, zc], ex: [0, 0, (i - mid) * (o.gap || 1.75)] });
+        const col = l.color || C.plate2, edge = l.edge || C.edge;
+        if (l.type === 'plate') {
+          addMesh(p, new THREE.BoxGeometry(19, 19, l.th), col, { metal: .3, rough: .45, op: l.op ?? .95, edge });
+          if (l.bolts) for (const [x, y] of [[-8.3, -8.3], [8.3, -8.3], [8.3, 8.3], [-8.3, 8.3]]) addMesh(p, cylZ(.55, l.th + .3, 24), C.dark, { pos: [x, y, 0], edges: false });
+        } else if (l.type === 'porous') addMesh(p, cylZ(R, l.th, 96), '#ffffff', { map: sp, op: l.op ?? .96, edge: '#6f7d87' });
+        else if (l.type === 'disk') addMesh(p, cylZ(R, l.th, 96), col, { op: l.op ?? .95, edge });
+        else addMesh(p, new THREE.BoxGeometry(17.5, 17.5, l.th), col, { op: l.op ?? .7, edge });
+      });
+      S.pk = [];
+      if (PT) {
+        const pp = part(S, 'ptc'), r = rng(3), g = new THREE.SphereGeometry(.16, 14, 10);
+        for (let i = 0; i < (PT.n || 46); i++) {
+          const m = addMesh(pp, g, PT.color || C.ion, { edges: false, op: 1 }), a = r() * TAU, rr = Math.sqrt(r()) * (R - 1.2);
+          S.pk.push({ m, x: rr * Math.cos(a), y: rr * Math.sin(a), ph: r() });
+        }
+      }
+      S.t = 0;
+    },
+    update(S, dt) {
+      S.t += dt; if (!PT) return;
+      const P = S.parts, z0 = P[PT.from].root.position.z, z1 = P[PT.to].root.position.z;
+      for (const q of S.pk) { const f = (S.t * .35 + q.ph) % 1; q.m.position.set(q.x, q.y, lerp(z0, z1, f)); q.m.scale.setScalar(Math.max(.001, S.params.ptc)); }
+    },
+    labels,
+  };
+};
+
+/* =====================================================================
+   場景 pipe：逐案 CFD vs. 代理模型先篩選（流程示意）
+   sopt：{ n（≤100）, solveSec（單案求解秒數，未知填 null）, dlSub }
+   param mode：idle → trad → dl → verify → loop
+   ===================================================================== */
+SCENES.pipe = (o) => {
+  const N = Math.min(100, o.n || 100), G = (cx, cy, i, n = 10, sp = .5) => [cx + ((i % n) - (n - 1) / 2) * sp, cy + ((n - 1) / 2 - Math.floor(i / n)) * sp];
+  const DS = [-7.4, 0], CM = [0, 3.1], DL = [0, -3.1], RS = [7.4, 0], VF = [3.6, 3.1], DB = [-3.6, -3.1];
+  const LOOP = [[VF[0], VF[1] + .8, .3], [2, 6.2, 2.4], [-3.4, 5.6, 2.6], [-4.6, 0, 2.6], [DB[0], DB[1], 1.6]];
+  const r = rng(11), score = Array.from({ length: N }, () => r());
+  const rank = score.map((s, i) => i).sort((a, b) => score[a] - score[b]); const rk = []; rank.forEach((i, j) => rk[i] = j);
+  const hop = (a, b, u, h = 1.4) => [lerp(a[0], b[0], u), lerp(a[1], b[1], u), lerp(a[2] ?? .1, b[2] ?? .1, u) + h * Math.sin(Math.PI * u)];
+  const curvePt = (w, from) => { const pts = [from, ...LOOP], f = w * (pts.length - 1), k = Math.min(pts.length - 2, Math.floor(f)), u = f - k; return [0, 1, 2].map(j => lerp(pts[k][j], pts[k + 1][j], u)); };
+  const sec = typeof o.solveSec === 'number' ? o.solveSec : null;
+  return {
+    params: { mode: 'idle' },
+    ro: [
+      { l: '單一案例求解時間', f: () => sec === null ? '〔待填〕' : String(sec), u: sec === null ? '' : 's' },
+      { l: '已完成 CFD 案例', f: S => S.done, u: '件', hi: true },
+      { l: '累計求解時間', f: S => sec === null ? '—' : fmt(S.done * sec / 3600, 1), u: 'h' },
+    ],
+    onParam(S, k) { if (k === 'mode') S.t = 0; },
+    build(S) {
+      const dp = part(S, 'data');
+      const mat = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: .5, transparent: true });
+      S.tiles = new THREE.InstancedMesh(new THREE.BoxGeometry(.4, .4, .16), mat, N);
+      S.tiles.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(N * 3), 3);
+      dp.spin.add(S.tiles); dp.mats.push({ fill: mat, base: new THREE.Color('#ffffff'), op: 1 });
+      addMesh(dp, new THREE.BoxGeometry(5.4, 5.4, .06), '#ffffff', { pos: [DS[0], DS[1], -.08], op: .7, edge: '#9db3a8' });
+      const cp = part(S, 'comsol', { pos: [...CM, .9] });
+      addMesh(cp, new THREE.BoxGeometry(2.4, 2.4, 1.8), '#3f78ad', { op: .9, edge: '#1d3f60' });
+      addMesh(cp, new THREE.BoxGeometry(2.0, 2.0, .05), '#d9e7f3', { pos: [0, 0, .93], edges: false });
+      const lp = part(S, 'dl', { pos: [...DL, .9] });
+      addMesh(lp, new THREE.BoxGeometry(2.4, 2.4, 1.8), C.accent, { op: .92, edge: '#8a4510' });
+      for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) addMesh(lp, new THREE.SphereGeometry(.16, 12, 8), '#fff', { pos: [-.6 + i * .6, -.6 + j * .6, .95], edges: false });
+      const bp = part(S, 'db', { pos: [...DB, .7] });
+      addMesh(bp, cylZ(1.0, 1.4, 40), '#7d9a8a', { op: .9, edge: '#3d5a4a' });
+      for (const z of [-.25, .25]) addMesh(bp, new THREE.TorusGeometry(1.0, .04, 8, 48), '#3d5a4a', { pos: [0, 0, z], edges: false });
+      arrow(bp, [1.1, 0, 0], [1, 0, 0], 1.2, '#3d5a4a', .07);
+      const rp = part(S, 'rank'); addMesh(rp, new THREE.BoxGeometry(5.4, 5.4, .06), '#ffffff', { pos: [RS[0], RS[1], -.08], op: .7, edge: '#9db3a8' });
+      const vp = part(S, 'ver'); addMesh(vp, new THREE.BoxGeometry(2.8, 1.2, .06), '#ffffff', { pos: [VF[0], VF[1], -.08], op: .85, edge: C.green });
+      const lo = part(S, 'loop'); const curve = new THREE.CatmullRomCurve3(LOOP.map(V3));
+      addMesh(lo, new THREE.TubeGeometry(curve, 90, .07, 8), C.green, { edges: false, op: .9 });
+      S.lo = lo; S.db = bp; S.t = 0; S.done = 0; S.cur = Array.from({ length: N }, (_, i) => [...G(...DS, i), .1]);
+    },
+    update(S, dt) {
+      S.t += dt; const m = S.params.mode, t = S.t, M = new THREE.Matrix4(), col = new THREE.Color();
+      const base = new THREE.Color('#9fb6c9'), good = new THREE.Color('#2f9e6a'), bad = new THREE.Color('#c9d3da'), done = new THREE.Color('#3f78ad');
+      S.lo.alpha = m === 'loop' ? 1 : 0; S.db.alpha = m === 'idle' || m === 'trad' ? 0 : 1;
+      let solved = 0;
+      for (let i = 0; i < N; i++) {
+        let p = [...G(...DS, i), .1], sc = 1; col.copy(base);
+        if (m === 'trad') {
+          const s0 = i < 6 ? i * 1.1 : 6.6 + (i - 6) * .16, d = i < 6 ? 1.05 : .5, u = (t - s0) / d, end = [...G(...RS, i), .1];
+          if (u >= 1) { p = end; col.copy(done); solved++; }
+          else if (u > 0) { const c = [...CM, 1.9]; p = u < .45 ? hop(p, c, u / .45) : u < .6 ? c : hop(c, end, (u - .6) / .4); col.copy(u < .5 ? base : done); }
+        } else if (m !== 'idle') {
+          const s0 = i * .022, u = m === 'dl' ? (t - s0) / .9 : 1, tg = [...G(...RS, rk[i]), .1], c = [...DL, 1.9];
+          if (u >= 1) { p = tg; col.copy(bad).lerp(good, Math.pow(1 - score[i], 3)); }
+          else if (u > 0) { p = u < .5 ? hop(p, c, u / .5) : hop(c, tg, (u - .5) / .5); if (u >= .5) col.copy(bad).lerp(good, Math.pow(1 - score[i], 3)); }
+          if (m !== 'dl') {
+            if (rk[i] < 5) {
+              const v = m === 'verify' ? clamp((t - rk[i] * .35) / 1.4, 0, 1) : 1, vt = [VF[0] - 1 + rk[i] * .5, VF[1], .1], c2 = [...CM, 1.9];
+              if (v > 0) p = v < .5 ? hop(tg, c2, v / .5) : hop(c2, vt, (v - .5) / .5);
+              col.copy(good);
+              if (m === 'loop') { const w = clamp((t - .3 - rk[i] * .2) / 1.8, 0, 1); if (w > 0) { p = curvePt(w, vt); sc = 1 - smooth((w - .85) / .15); } }
+            } else col.lerp(bad, .55);
+          }
+        }
+        const q = S.cur[i]; for (let k = 0; k < 3; k++) q[k] += (p[k] - q[k]) * Math.min(1, dt * 9);
+        M.makeScale(sc + .001, sc + .001, sc + .001).setPosition(q[0], q[1], q[2]); S.tiles.setMatrixAt(i, M); S.tiles.setColorAt(i, col);
+      }
+      S.done = m === 'trad' ? solved : m === 'verify' || m === 'loop' ? Math.min(5, Math.floor(clamp((t - .7) / .35 + 1, 0, 5))) : 0;
+      S.tiles.instanceMatrix.needsUpdate = true; S.tiles.instanceColor.needsUpdate = true;
+    },
+    labels: {
+      data: { p: 'data', at: [DS[0], DS[1] + 2.7, .1], t: o.dataT || '大量設計案例', s: '每一組都需要評估', dx: -20, dy: -60 },
+      comsol: { p: 'comsol', at: [0, 0, .9], t: 'CFD 逐案模擬', s: '建模 → 網格 → 求解 → 後處理', dx: -60, dy: -70, hot: true },
+      dl: { p: 'dl', at: [0, 0, .9], t: '代理模型', s: o.dlSub || '輸入特徵 → 預測目標值', dx: 50, dy: 70, hot: true },
+      db: { p: 'db', at: [0, 0, .7], t: '訓練資料庫', s: '既有 CFD 案例訓練模型', dx: -60, dy: 70 },
+      rank: { p: 'rank', at: [RS[0] + 1.3, RS[1] - 2.7, .1], t: '依預測值排序', s: '綠色＝預測表現較佳', dx: 10, dy: 50 },
+      ver: { p: 'ver', at: [VF[0] + 1.4, VF[1], .1], t: '少量候選送回 CFD 模擬複驗', dx: 30, dy: -70, hot: true },
+      loop: { p: 'loop', at: [-1, 6, 2.5], t: '複驗結果加入資料庫', s: '資料循環，逐步擴充', dx: -40, dy: -40 },
+      done: { p: 'rank', at: [RS[0] + 1.3, RS[1] + 2.7, .1], t: '已完成 CFD 的案例', dx: 10, dy: -60 },
+    },
+  };
+};
+
+/* =====================================================================
+   場景 mlp：多層感知器與正則化策略
+   sopt：{ layers, act, inT, outT, dropRate }
+   param：pulse（前向傳遞動畫 0/1）、strat（none｜l1｜l2｜l1l2｜drop｜l2drop）
+   ===================================================================== */
+SCENES.mlp = (o) => {
+  const LAY = o.layers || (typeof MLP_LAYERS !== 'undefined' ? MLP_LAYERS : [8, 16, 1]), NL = LAY.length, XS = LAY.map((_, l) => -6.4 + 12.8 * l / (NL - 1));
+  const zOf = (n, i) => { const sp = n > 1 ? Math.min(.8, 8.4 / (n - 1)) : 0; return (i - (n - 1) / 2) * sp; };
+  const DR = o.dropRate ?? .05, act = o.act || 'ReLU', hm = Math.max(1, Math.floor((NL - 1) / 2)), eL = Math.min(1, NL - 2);
+  const labels = {
+    in: { p: 'L0', at: [XS[0], 0, zOf(LAY[0], LAY[0] - 1)], t: '輸入層 ' + LAY[0], s: o.inT || '〔輸入特徵說明〕', dx: -30, dy: -60 },
+    out: { p: 'L' + (NL - 1), at: [XS[NL - 1], 0, 0], t: '輸出 ' + LAY[NL - 1], s: o.outT || '〔輸出說明〕', dx: 20, dy: 60, hot: true },
+    l1: { p: 'E' + eL, at: [(XS[eL] + XS[eL + 1]) / 2, 0, 2.5], t: 'L1：小權重被壓成 0', s: '連線變稀疏', dx: -30, dy: -90, hot: true },
+    l2: { p: 'E' + eL, at: [(XS[eL] + XS[eL + 1]) / 2, 0, 2.5], t: 'L2：所有權重整體縮小', s: '連線變淡', dx: -30, dy: -90, hot: true },
+    dr: { p: 'L' + hm, at: [XS[hm], 0, 0], t: 'Dropout ' + DR, s: '訓練時隨機停用少數神經元', dx: 40, dy: 100, hot: true },
+  };
+  for (let l = 1; l < NL - 1; l++) labels['h' + l] = { p: 'L' + l, at: [XS[l], 0, zOf(LAY[l], LAY[l] - 1)], t: '隱藏層 ' + LAY[l], s: act, dx: l % 2 ? -20 : 20, dy: -50 - (l % 2) * 10 };
+  return {
+    params: { pulse: 0, strat: 'none' },
+    camScale: 1,
+    ro: [
+      { l: '網路架構', f: () => LAY.join('-'), u: '' },
+      { l: '可訓練參數', f: () => mlpParams(LAY).toLocaleString(), u: '個', hi: true },
+      ...(o.reg === false ? [{ l: '活化函數', f: () => act, u: '' }] : [{ l: '目前策略', f: S => ({ none: 'No Reg', l1: 'L1', l2: 'L2', l1l2: 'L1+L2', drop: 'Dropout', l2drop: 'L2+Dropout' })[S.params.strat], u: '' }]),
+    ],
+    /* sopt.reg = false：不展示正則化（隱藏策略切換鈕與 L1/L2/Dropout 讀數） */
+    controls: o.reg === false ? [] : [{ type: 'seg', key: 'strat', opts: [['none', 'No Reg'], ['l1', 'L1'], ['l2', 'L2'], ['l1l2', 'L1+L2'], ['drop', 'Dropout'], ['l2drop', 'L2+Drop']] }],
+    build(S) {
+      const r = rng(21); S.neu = []; S.edges = [];
+      LAY.forEach((n, l) => {
+        const p = part(S, 'L' + l), rad = n > 16 ? .12 : .19; const arr = [];
+        for (let i = 0; i < n; i++) { const m = addMesh(p, new THREE.SphereGeometry(rad, 16, 12), l === 0 ? '#5c7f9e' : l === NL - 1 ? C.accent : '#86aacb', { edges: false, op: 1, free: true }); m.position.set(XS[l], 0, zOf(n, i)); arr.push(m); }
+        S.neu.push(arr);
+      });
+      for (let l = 0; l < NL - 1; l++) {
+        const a = LAY[l], b = LAY[l + 1], pos = [], w = [];
+        for (let i = 0; i < a; i++) for (let j = 0; j < b; j++) { pos.push(XS[l], 0, zOf(a, i), XS[l + 1], 0, zOf(b, j)); const g = (r() + r() + r() - 1.5) / 1.5; w.push({ i, j, w: g }); }
+        const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+        const col = new Float32Array(pos.length); g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+        const m = new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, opacity: .8 });
+        const p = part(S, 'E' + l); addObj(p, new THREE.LineSegments(g, m), m, '#ffffff', .8);
+        S.edges.push({ g, col, w, a, b });
+      }
+      S.t = 0; S.drop = new Set(); S.dt = 0;
+    },
+    update(S, dt) {
+      const p = S.params; S.t += dt; S.dt += dt;
+      const st = p.strat, L1 = st === 'l1' || st === 'l1l2', L2 = st === 'l2' || st === 'l1l2' || st === 'l2drop', DO = st === 'drop' || st === 'l2drop';
+      if (S.dt > .7) { S.dt = 0; S.drop.clear(); if (DO) { const r = rng(Math.floor(S.t * 10)); for (let l = 1; l < NL - 1; l++) for (let i = 0; i < LAY[l]; i++) if (r() < DR) S.drop.add(l + ':' + i); } }
+      const lo = new THREE.Color('#e6edf1'), hi = new THREE.Color('#1f4f7c'), neg = new THREE.Color('#c25a10'), tmp = new THREE.Color();
+      const wave = p.pulse ? (S.t * 1.6) % (NL + 1) : -9;
+      S.edges.forEach((E, l) => {
+        let k = 0;
+        for (const e of E.w) {
+          let a = Math.abs(e.w); if (L1 && a < .35) a = 0; else if (L1) a -= .2; if (L2) a *= .55;
+          if (S.drop.has(l + ':' + e.i) || S.drop.has((l + 1) + ':' + e.j)) a = 0;
+          const pul = Math.exp(-((wave - l - .5) ** 2) / .08);
+          tmp.copy(lo).lerp(e.w < 0 ? neg : hi, clamp(a * .85 + pul * .35, 0, 1));
+          for (let v = 0; v < 2; v++) { E.col[k++] = tmp.r; E.col[k++] = tmp.g; E.col[k++] = tmp.b; }
+        }
+        E.g.attributes.color.needsUpdate = true;
+      });
+      S.neu.forEach((arr, l) => arr.forEach((m, i) => {
+        const off = S.drop.has(l + ':' + i), pul = Math.exp(-((wave - l) ** 2) / .06), r = m.userData.rec;
+        r.fill.color.copy(r.base).lerp(new THREE.Color(C.accent), pul * .9); r.fill.opacity = off ? .12 : 1; m.scale.setScalar(1 + pul * .5);
+      }));
+    },
+    labels,
+  };
+};
+
+/* =====================================================================
+   場景 cv：資料切分、k-fold 交叉驗證與重複 Runs
+   sopt：{ n, test, k, runs }（預設取上方 CV 設定）
+   param mode：split → fold → final → runs；fold、run、auto
+   ===================================================================== */
+SCENES.cv = (o) => {
+  const cvd = typeof CV !== 'undefined' ? CV : { n: 100, test: 20, k: 4, runs: 100 }, n = o.n || cvd.n, test = o.test ?? cvd.test, k = o.k || cvd.k, runs = o.runs || cvd.runs, nt = n - test, per = Math.ceil(nt / k);
+  const cols = 5, rows = Math.ceil(per / cols), rowsT = Math.ceil(test / cols), fw = 3.5, fh = Math.max(rows, rowsT) * .66 + .26, stepX = 3.7;
+  const span = (k - 1) * stepX + 1.2 + stepX, x0 = -span / 2 + .4;
+  const FX = Array.from({ length: k }, (_, i) => x0 + i * stepX), TX = FX[k - 1] + stepX + 1.2;
+  const slot = (cx, s, rr) => [cx + ((s % cols) - (cols - 1) / 2) * .66, ((Math.floor(s / cols)) - (rr - 1) / 2) * -.66];
+  const labels = {
+    tv: { p: 'frames', at: [(FX[0] + FX[k - 1]) / 2, fh / 2, 0], t: 'Train + Validation', s: `前 ${nt} 筆`, dx: -10, dy: -70 },
+    te: { p: 'frames', at: [TX, fh / 2, 0], t: '固定 Test', s: `後 ${test} 筆`, dx: 10, dy: -70 },
+    val: { p: 'tiles', at: S => [FX[(S.params.fold || 1) - 1], 0, .5], t: `這一折做驗證（${per} 筆）`, s: `其餘 ${nt - per} 筆訓練`, dx: 30, dy: -110, hot: true },
+    model: { p: 'model', at: [0, 0, .8], t: `Final：用 ${nt} 筆重新訓練`, s: '再對固定 Test 計算指標', dx: 40, dy: -40, hot: true },
+  };
+  FX.forEach((x, i) => labels['f' + (i + 1)] = { p: 'frames', at: [x, -fh / 2, 0], t: 'F' + (i + 1), dx: -10, dy: 40 });
+  return {
+    discrete: ['run', 'fold'],
+    params: { mode: 'split', fold: 0, auto: false, run: 1 },
+    ro: [
+      { l: 'Run', f: S => S.params.run, u: '/ ' + runs, hi: true },
+      { l: '驗證 Fold', f: S => S.params.fold ? 'F' + S.params.fold : '—', u: '' },
+      { l: '每 Fold', f: () => `${nt - per} / ${per}`, u: 'Train/Val' },
+      { l: '每策略訓練次數', f: () => String(runs * (k + 1)), u: '次' },
+    ],
+    onParam(S, key, v) { if (key === 'run') this.perm(S, v); if (key === 'mode') S.t = 0; },
+    perm(S, run) { const r = rng(42 + run * 31), a = Array.from({ length: nt }, (_, i) => i); for (let i = nt - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } S.slot = []; a.forEach((c, s) => S.slot[c] = s); },
+    build(S) {
+      const tp = part(S, 'tiles');
+      const mat = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: .5, transparent: true });
+      S.im = new THREE.InstancedMesh(new THREE.BoxGeometry(.56, .56, .18), mat, n);
+      S.im.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(n * 3), 3);
+      tp.spin.add(S.im); tp.mats.push({ fill: mat, base: new THREE.Color('#fff'), op: 1 });
+      const fp = part(S, 'frames');
+      FX.forEach(x => addMesh(fp, new THREE.BoxGeometry(fw, fh, .04), '#ffffff', { pos: [x, 0, -.12], op: .8, edge: '#9db3a8' }));
+      addMesh(fp, new THREE.BoxGeometry(fw, fh, .04), '#eef1f3', { pos: [TX, 0, -.12], op: .9, edge: '#7d8f9b' });
+      const mp = part(S, 'model', { pos: [(FX[0] + TX) / 2 + .6, fh / 2 + 3, 1.2] }); addMesh(mp, new THREE.IcosahedronGeometry(.8, 1), C.accent, { op: .92, edge: '#8a4510' }); S.mp = mp;
+      this.perm(S, 1); S.cur = Array.from({ length: n }, () => [0, 0, 0]); S.t = 0; S.ft = 0;
+    },
+    update(S, dt) {
+      const p = S.params; S.t += dt;
+      if (p.auto) { S.ft += dt; if (p.mode === 'fold' && S.ft > 1.4) { S.ft = 0; setParam(S, 'fold', p.fold % k + 1, true); } if (p.mode === 'runs' && S.ft > (p.run < 6 ? .9 : .12)) { S.ft = 0; if (p.run < runs) setParam(S, 'run', p.run + 1, true); } }
+      const M = new THREE.Matrix4(), col = new THREE.Color(), tr = new THREE.Color('#86aacb'), va = new THREE.Color(C.accent), te = new THREE.Color('#b8c4cc'), ok = new THREE.Color('#2f9e6a'), dim = new THREE.Color('#dfe6ea');
+      for (let c = 0; c < n; c++) {
+        let pos, z = 0;
+        if (c >= nt) { pos = slot(TX, c - nt, rowsT); col.copy(p.mode === 'final' ? ok : te); if (p.mode === 'fold' || p.mode === 'runs') col.lerp(dim, .5); }
+        else {
+          const s = S.slot[c], f = Math.min(k - 1, Math.floor(s / per)); pos = slot(FX[f], s - f * per, rows);
+          col.copy(tr); if ((p.mode === 'fold' || p.mode === 'runs') && p.fold === f + 1) { col.copy(va); z = .35; }
+        }
+        const q = S.cur[c]; q[0] += (pos[0] - q[0]) * Math.min(1, dt * 7); q[1] += (pos[1] - q[1]) * Math.min(1, dt * 7); q[2] += (z - q[2]) * Math.min(1, dt * 7);
+        M.makeTranslation(q[0], q[1], q[2]); S.im.setMatrixAt(c, M); S.im.setColorAt(c, col);
+      }
+      S.im.instanceMatrix.needsUpdate = true; S.im.instanceColor.needsUpdate = true;
+      S.mp.alpha = p.mode === 'final' ? 1 : 0; S.mp.spin.rotation.z += dt * .8;
+    },
+    labels,
+  };
+};
+
+/* =====================================================================
+   場景 serp：蛇形流道（幾何、沿程壓力色、流動粒子、A-A 截面）
+   sopt：{ n 彎道數（預設 4）, W, D 初始寬、深（mm）, k mm→場景比例（預設 1.4）, L 直線段長（示意，未依比例）}
+   param：W、D（mm，可動畫）、pc 壓力色（0–1）、flow 流動粒子（0–1）、sec A-A 截面（0–1）
+   標籤：in out str bend sec pin pout
+   ===================================================================== */
+SCENES.serp = (o) => {
+  const N = o.n ?? 4, P = N + 1, k = o.k || 1.4, pitch = o.pitch || 3.4, R = pitch / 2, L = o.L || 12, T = 2.4;
+  const xs = i => (i - N / 2) * pitch, seg = L + Math.PI * R, tot = P * L + N * Math.PI * R;
+  const pw = P * pitch + 1.2, ph = L + 2 * R + 1.6, xOut = xs(N), yOut = N % 2 === 0 ? -L / 2 : L / 2;
+  /* 中心線：直線段 NS 段、彎道 NB 段；每段記錄中心、切線、長度、沿程位置 s（0＝入口，1＝出口） */
+  const NS = 8, NB = 24, cells = [], line = [];
+  for (let i = 0; i < P; i++) {
+    const down = i % 2 === 0, x = xs(i), y0 = down ? L / 2 : -L / 2, dir = down ? -1 : 1;
+    for (let j = 0; j < NS; j++) cells.push({ x, y: y0 + dir * L * (j + .5) / NS, tx: 0, ty: dir, len: L / NS * 1.02, s: (i * seg + L * (j + .5) / NS) / tot, bend: false });
+    for (let j = 0; j <= 30; j++) line.push([x, y0 + dir * L * j / 30]);
+    if (i < N) {
+      const yb = down ? -L / 2 : L / 2, cx = x + R, arc = a => [cx + R * Math.cos(a), yb + R * Math.sin(a)];
+      const aAt = u => down ? Math.PI + Math.PI * u : Math.PI - Math.PI * u;
+      for (let j = 0; j < NB; j++) {
+        const a = aAt((j + .5) / NB), [px, py] = arc(a), t = down ? [-Math.sin(a), Math.cos(a)] : [Math.sin(a), -Math.cos(a)];
+        cells.push({ x: px, y: py, tx: t[0], ty: t[1], len: Math.PI * R / NB * 1.1, s: (i * seg + L + Math.PI * R * (j + .5) / NB) / tot, bend: true });
+      }
+      for (let j = 1; j < 24; j++) line.push(arc(aAt(j / 24)));
+    }
+  }
+  const cum = [0]; for (let i = 1; i < line.length; i++) cum.push(cum[i - 1] + Math.hypot(line[i][0] - line[i - 1][0], line[i][1] - line[i - 1][1]));
+  const posAt = u => {
+    const d = u * cum[cum.length - 1]; let i = 1; while (i < cum.length - 1 && cum[i] < d) i++;
+    const a = line[i - 1], b = line[i], f = (d - cum[i - 1]) / Math.max(1e-6, cum[i] - cum[i - 1]), l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+    return [lerp(a[0], b[0], f), lerp(a[1], b[1], f), (b[0] - a[0]) / l, (b[1] - a[1]) / l];
+  };
+  const b0 = cells.find(c => c.bend && c.s > (L + Math.PI * R / 2) / tot - .01), mid = cells[Math.min(cells.length - 1, 2 * (NS + NB) + NS / 2)];
+  return {
+    params: { W: o.W ?? 1.0, D: o.D ?? .5, pc: 0, flow: 0, sec: 0 },
+    camScale: 1,
+    ro: [
+      { l: '寬度 W', f: S => fmt(S.params.W, 2), u: 'mm' },
+      { l: '深度 D', f: S => fmt(S.params.D, 2), u: 'mm' },
+      { l: '水力直徑 Dh', f: S => fmt(2 * S.params.W * S.params.D / (S.params.W + S.params.D), 3), u: 'mm', hi: true },
+      { l: '寬深比 W/D', f: S => fmt(S.params.W / S.params.D, 2), u: '' },
+    ],
+    build(S) {
+      const pl = part(S, 'plate');
+      addMesh(pl, new THREE.BoxGeometry(pw, ph, T), C.steel, { pos: [0, 0, -T / 2], op: .22, noDepth: true, edge: '#7d8f9b', eop: .55 });
+      const box = new THREE.BoxGeometry(1, 1, 1), ps = part(S, 'str'), pb = part(S, 'bend');
+      S.cells = cells.map(c => { const m = addMesh(c.bend ? pb : ps, box, o.color || '#3d86d6', { edges: false, op: .97, pos: [c.x, c.y, 0] }); m.rotation.z = Math.atan2(c.ty, c.tx) - Math.PI / 2; return { ...c, m }; });
+      const po = part(S, 'ports');
+      addMesh(po, new THREE.SphereGeometry(.42, 20, 14), C.green, { pos: [xs(0), L / 2, .35], edges: false, op: 1 });
+      addMesh(po, new THREE.SphereGeometry(.42, 20, 14), C.red, { pos: [xOut, yOut, .35], edges: false, op: 1 });
+      const sc = part(S, 'sec');
+      addMesh(sc, new THREE.BoxGeometry(pw + .5, .05, T + .4), C.accent, { pos: [0, 0, -T / 2], op: .3, edge: C.accent, noDepth: true });
+      const fp = part(S, 'flow'), r = rng(7), g = new THREE.SphereGeometry(.13, 12, 8); S.pk = [];
+      for (let i = 0; i < 80; i++) S.pk.push({ m: addMesh(fp, g, '#ffffff', { edges: false, op: 1 }), ph: r(), off: (r() - .5) * .55 });
+      S.t = 0; S.cs = new THREE.Color(o.color || '#3d86d6'); S.cj = new THREE.Color();
+    },
+    update(S, dt) {
+      const p = S.params; S.t += dt; const w = p.W * k, d = p.D * k, lb = (R + w / 2) * Math.PI / NB * 1.06;
+      S.parts.sec.alpha = p.sec;
+      for (const c of S.cells) {
+        c.m.scale.set(w, c.bend ? lb : c.len, d); c.m.position.z = -d / 2;
+        const [r, g, b] = jet(1 - c.s); S.cj.setRGB(r, g, b, THREE.SRGBColorSpace); c.m.userData.rec.base.copy(S.cs).lerp(S.cj, p.pc);
+      }
+      for (const q of S.pk) { const [x, y, tx, ty] = posAt((S.t * .05 + q.ph) % 1); q.m.position.set(x - ty * q.off * w, y + tx * q.off * w, .14); q.m.scale.setScalar(Math.max(.001, p.flow)); }
+    },
+    labels: {
+      in: { p: 'ports', at: [xs(0), L / 2, .35], t: 'Inlet', s: '均勻入口速度（對應流量 Q）', dx: -40, dy: -60 },
+      out: { p: 'ports', at: [xOut, yOut, .35], t: 'Outlet', s: '出口表壓 0 Pa', dx: 50, dy: 50 },
+      str: { p: 'str', at: [mid.x, mid.y, 0], t: '直線段', s: '主要損失：管壁摩擦', dx: 40, dy: -70 },
+      bend: { p: 'bend', at: [b0.x, b0.y, 0], t: '180° 彎道', s: '次要損失：N × K_bend', dx: -50, dy: 60, hot: true },
+      sec: { p: 'sec', at: [pw / 2 + .25, 0, 0], t: 'A-A 截面', s: '寬 W × 深 D', dx: 50, dy: -40, hot: true },
+      pin: { p: 'str', at: [xs(0), L / 2 - .5, 0], t: '入口：壓力最高', dx: -60, dy: 40 },
+      pout: { p: 'str', at: [xOut, yOut + (yOut < 0 ? .5 : -.5), 0], t: '出口：壓力最低', dx: 40, dy: -50 },
+    },
+  };
+};
+
+/* 每個場景都可用 sopt.lab 覆寫標籤文字，例：sopt: { lab: { db: { t: '新標題', s: '新說明' } } } */
+for (const key of Object.keys(SCENES)) {
+  const make = SCENES[key];
+  SCENES[key] = (o = {}) => { const sc = make(o); if (o.lab) for (const id in o.lab) sc.labels[id] = { ...(sc.labels[id] || {}), ...o.lab[id] }; return sc; };
+}
+
+/* 製作輔助：用滑鼠把 3D 模型轉到想要的角度後按 C，
+   目前鏡頭會以「cam: [...], tgt: [...]」格式印在主控台並複製到剪貼簿，可直接貼進 step（已扣除 camScale）。 */
+addEventListener('keydown', e => {
+  if ((e.key !== 'c' && e.key !== 'C') || e.ctrlKey || e.metaKey || e.altKey) return;
+  const S = window.__deck && window.__deck.cur; if (!S || !S.scene) return;
+  const k = S.camScale || 1, t = controls.target, r = v => +v.toFixed(1);
+  const cam = camera.position.toArray().map((v, i) => r(t.getComponent(i) + (v - t.getComponent(i)) / k)), tgt = t.toArray().map(r);
+  const txt = `cam: [${cam.join(', ')}], tgt: [${tgt.join(', ')}]`;
+  console.log(txt); if (navigator.clipboard) navigator.clipboard.writeText(txt).catch(() => { });
+});
+
+/* =====================================================================
+   版面小工具
+   pt(顯現步驟, 粗體標題, 說明, 高亮步驟)　fig(圖, 圖說, 顯現步驟, style)　PH('名稱')＝灰色佔位圖
+   ===================================================================== */
+const pt = (s, b, t, on) => `<div class="pt" data-s="${s}"${on !== undefined ? ` data-on="${on}"` : ''}><b>${b}</b>${t ? `<span>${t}</span>` : ''}</div>`;
+const PH = t => 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="640" height="480" viewBox="0 0 640 480"><rect width="640" height="480" fill="#eef2f4"/><circle cx="320" cy="240" r="190" fill="#dfe7ec" stroke="#9fb3c0" stroke-width="3" stroke-dasharray="10 8"/><text x="320" y="232" text-anchor="middle" font-family="Microsoft JhengHei,sans-serif" font-size="30" font-weight="700" fill="#5f707a">${t}</text><text x="320" y="276" text-anchor="middle" font-family="Microsoft JhengHei,sans-serif" font-size="22" fill="#8a9aa4">（圖位：在 IMG 填入圖檔路徑）</text></svg>`);
+const fig = (src, cap, s, style = '') => `<div class="fig grow"${s !== undefined ? ` data-s="${s}"` : ''} style="${style}"><div class="im"><img src="${src}"></div>${cap ? `<div class="cap">${cap}</div>` : ''}</div>`;
+const num = v => typeof v === 'number';
+const CMPV = (() => {
+  if (typeof CMP === 'undefined') return { ok: false, w: 100, wb: 100, pct: null, eq: '', bt: '〔請填入〕', xt: '〔請填入〕' };
+  const b = CMP.base.v, x = CMP.next.v, ok = num(b) && num(x) && b !== 0;
+  const pct = ok ? ((CMP.lowerIsBetter ? b - x : x - b) / b * 100).toFixed(1) : null;
+  const eq = !ok ? `(A − B) ／ A × 100%<small>A：${CMP.base.name}　B：${CMP.next.name}（在 CMP 填入數值後自動計算）</small>`
+    : CMP.lowerIsBetter ? `(${b} − ${x}) ／ ${b} × 100% ≈ ${pct}%` : `(${x} − ${b}) ／ ${b} × 100% ≈ ${pct}%`;
+  return { ok, w: ok ? clamp(x / Math.max(b, x) * 100, 2, 100) : 100, wb: ok ? clamp(b / Math.max(b, x) * 100, 2, 100) : 100, pct, eq, bt: num(b) ? String(b) : '〔請填入〕', xt: num(x) ? String(x) : '〔請填入〕' };
+})();
+
+
+//@@DECK_START（以下到 ENGINE_START：簡報內容）
+/* =====================================================================
+   數據出處：§3.3.2–§3.3.5、§4.2–§4.6、表 1–3。
+   長條寬度：§4.5 三項誤差共用 0–52.8% 刻度；表 3 以 |深度| 742.5% 為 100%；
+   §4.6 彎道係數以 5.6 為 100%。網格折線（表 1）的座標由 python 計算後貼入。
+   ===================================================================== */
+const SERP = { n: 4, W: 1.0, D: .5 };
+
+const PAIR = [['MAPE', 26.7, 2.9, 50.6, 5.5, 0], ['誤差標準差 σ', 12.7, 2.3, 24.1, 4.4, 1], ['最大誤差', 52.8, 8.8, 100, 16.7, 1]];
+const pairBars = PAIR.map(([n, a, b, wa, wb, s]) => `<div style="font-size:21px;font-weight:700;margin-top:6px" data-s="${s}">${n}</div>
+  <div class="bar" data-s="${s}" style="grid-template-columns:120px 1fr 90px"><span>解析模型</span><i data-w="${s}:${wa}%" style="background:#9fb6c9;height:26px"></i><span class="v">${a}%</span></div>
+  <div class="bar on" data-s="${s}" style="grid-template-columns:120px 1fr 90px"><span>混合模型</span><i data-w="${s}:${wb}%" style="height:26px"></i><span class="v">${b}%</span></div>`).join('');
+
+const SENS = [['深度 D', '−742.5', 100, 1], ['寬度 W', '−384.3', 51.8, 1], ['流量 Q', '+150.7', 20.3, 0], ['溫度 T', '−65.9', 8.9, 1], ['KOH 濃度 C', '+62.7', 8.4, 0], ['彎道數 N', '+10.9', 1.5, 0]];
+const sensBars = s => `<div class="bars" style="gap:14px">${SENS.map(([n, v, w, neg], i) => `<div class="bar${i === 0 ? ' on' : ''}" style="grid-template-columns:150px 1fr 110px"><span>${n}</span><i data-w="${s}:${w}%" style="background:${neg ? '#2d5f8f' : C.accent};height:30px"></i><span class="v">${v}%</span></div>`).join('')}</div>`;
+
+const KBEND = `<div class="bars" data-s="1" style="gap:16px;margin-top:4px">
+  <div class="bar" style="grid-template-columns:250px 1fr 96px"><span>本模型 K<sub>bend</sub>（固定）</span><i data-w="1:26.8%" style="background:#9fb6c9;height:30px"></i><span class="v">1.5</span></div>
+  <div class="bar on" style="grid-template-columns:250px 1fr 96px"><span>Maharudrayya et al. ξ</span><i data-w="1:100%" style="height:30px;background:linear-gradient(90deg,#e07b24 0 82.1%,#f5c9a2 82.1% 100%)"></i><span class="v">4.6–5.6</span></div>
+</div>`;
+
+const GRID_SVG = `<svg viewBox="0 0 720 400" width="100%" style="display:block;max-height:430px"><line x1="96" y1="293.8" x2="690" y2="293.8" stroke="#dbe4df" stroke-width="1"/><text x="86" y="299.8" text-anchor="end" font-size="17" fill="#5f707a" font-family="JetBrains Mono,Consolas,monospace">1150</text><line x1="96" y1="233.4" x2="690" y2="233.4" stroke="#dbe4df" stroke-width="1"/><text x="86" y="239.4" text-anchor="end" font-size="17" fill="#5f707a" font-family="JetBrains Mono,Consolas,monospace">1175</text><line x1="96" y1="173.0" x2="690" y2="173.0" stroke="#dbe4df" stroke-width="1"/><text x="86" y="179.0" text-anchor="end" font-size="17" fill="#5f707a" font-family="JetBrains Mono,Consolas,monospace">1200</text><line x1="96" y1="112.6" x2="690" y2="112.6" stroke="#dbe4df" stroke-width="1"/><text x="86" y="118.6" text-anchor="end" font-size="17" fill="#5f707a" font-family="JetBrains Mono,Consolas,monospace">1225</text><line x1="96" y1="52.2" x2="690" y2="52.2" stroke="#dbe4df" stroke-width="1"/><text x="86" y="58.2" text-anchor="end" font-size="17" fill="#5f707a" font-family="JetBrains Mono,Consolas,monospace">1250</text><line x1="175.2" y1="330" x2="175.2" y2="336" stroke="#8a9aa4"/><text x="175.2" y="358" text-anchor="middle" font-size="17" fill="#5f707a" font-family="JetBrains Mono,Consolas,monospace">50k</text><line x1="307.2" y1="330" x2="307.2" y2="336" stroke="#8a9aa4"/><text x="307.2" y="358" text-anchor="middle" font-size="17" fill="#5f707a" font-family="JetBrains Mono,Consolas,monospace">100k</text><line x1="439.2" y1="330" x2="439.2" y2="336" stroke="#8a9aa4"/><text x="439.2" y="358" text-anchor="middle" font-size="17" fill="#5f707a" font-family="JetBrains Mono,Consolas,monospace">150k</text><line x1="571.2" y1="330" x2="571.2" y2="336" stroke="#8a9aa4"/><text x="571.2" y="358" text-anchor="middle" font-size="17" fill="#5f707a" font-family="JetBrains Mono,Consolas,monospace">200k</text><line x1="96" y1="330" x2="690" y2="330" stroke="#8a9aa4" stroke-width="1.5"/><line x1="96" y1="28" x2="96" y2="330" stroke="#8a9aa4" stroke-width="1.5"/><text x="393.0" y="394" text-anchor="middle" font-size="18" fill="#3b4a53" font-family="Noto Sans TC,Microsoft JhengHei,sans-serif">網格元素數</text><text x="24" y="179.0" text-anchor="middle" font-size="18" fill="#3b4a53" font-family="Noto Sans TC,Microsoft JhengHei,sans-serif" transform="rotate(-90 24 179.0)">壓降 ΔP（Pa）</text><polyline points="162.1,63.5 280.0,176.1 398.5,239.6 516.9,272.3 635.2,287.5" fill="none" stroke="#2d5f8f" stroke-width="3"/><circle cx="162.1" cy="63.5" r="6.5" fill="#2d5f8f" stroke="#fff" stroke-width="2"/><text x="172.1" y="49.5" text-anchor="start" font-size="17" fill="#1c2a33" font-weight="700" font-family="JetBrains Mono,Consolas,monospace">1245.3</text><text x="213.1" y="143.8" text-anchor="end" font-size="16" fill="#5f707a" font-family="JetBrains Mono,Consolas,monospace">3.74%</text><circle cx="280.0" cy="176.1" r="6.5" fill="#2d5f8f" stroke="#fff" stroke-width="2"/><text x="290.0" y="162.1" text-anchor="start" font-size="17" fill="#1c2a33" font-weight="700" font-family="JetBrains Mono,Consolas,monospace">1198.7</text><text x="331.2" y="231.8" text-anchor="end" font-size="16" fill="#5f707a" font-family="JetBrains Mono,Consolas,monospace">2.19%</text><circle cx="398.5" cy="239.6" r="6.5" fill="#2d5f8f" stroke="#fff" stroke-width="2"/><text x="408.5" y="225.6" text-anchor="start" font-size="17" fill="#1c2a33" font-weight="700" font-family="JetBrains Mono,Consolas,monospace">1172.4</text><text x="449.7" y="279.9" text-anchor="end" font-size="16" fill="#5f707a" font-family="JetBrains Mono,Consolas,monospace">1.15%</text><circle cx="516.9" cy="272.3" r="9" fill="#e07b24" stroke="#fff" stroke-width="2"/><text x="526.9" y="258.3" text-anchor="start" font-size="17" fill="#a84e0e" font-weight="700" font-family="JetBrains Mono,Consolas,monospace">1158.9</text><text x="568.0" y="303.9" text-anchor="end" font-size="16" fill="#5f707a" font-family="JetBrains Mono,Consolas,monospace">0.54%</text><circle cx="635.2" cy="287.5" r="6.5" fill="#2d5f8f" stroke="#fff" stroke-width="2"/><text x="645.2" y="273.5" text-anchor="start" font-size="17" fill="#1c2a33" font-weight="700" font-family="JetBrains Mono,Consolas,monospace">1152.6</text></svg>`;
+
+const DECK = {
+  title: 'AEM 電解槽蛇形流道壓降預測之物理機器學習混合框架（示意摘要版）',
+  stations: ['封面', '研究問題', '方法', '驗證結果', '設計應用', '結論'],
+  slides: [
+
+/* ---------- 1 封面 ---------- */
+{ kind: 'cover', scene: 'serp', sopt: SERP, st: 0, noTag: true,
+  content: `<div class="cv"><div class="cv-k">JOURNAL OF POWER SOURCES 677 (2026) 239937</div>
+  <div style="margin-top:16px"><span class="chip a">示意摘要版</span></div>
+  <h1 style="font-size:50px;margin-top:14px">AEM 電解槽<br>蛇形流道壓降預測之<br><em>物理機器學習</em>混合框架</h1>
+  <div class="s" style="font-size:19px;line-height:1.5;margin-top:18px">Physics-based machine learning framework for pressure drop prediction in anion exchange membrane electrolyzer serpentine flow channels</div>
+  <div class="a" style="margin-top:22px">陳鵬仁 Peng-Jen Chen＊（＊通訊作者）<br>國立勤益科技大學 智慧自動化工程系<br>國立勤益科技大學 氫能與燃料電池永續發展研究中心</div>
+  <div class="note" style="margin-top:12px">圖表依原文數據重繪，3D 模型為示意</div>
+  <div class="howto" style="margin-top:22px"><span><b>點擊 / →</b>下一步</span><span><b>←</b>上一步</span><span><b>↑ ↓</b>換頁</span><span><b>F</b>全螢幕</span><span><b>拖曳</b>旋轉 3D</span></div></div>`,
+  steps: [
+    { say: '我們提出物理相關式加機器學習的混合框架，快速預測 AEM 電解槽蛇形流道的壓降。', set: { pc: 0, flow: 1 }, cam: [15, -21, 19], tgt: [0, 0, -.5], spin: true },
+    { say: '顏色示意壓力由入口往出口遞減；本摘要版的圖表依原文數據重繪，3D 僅為示意。', set: { pc: 1, flow: 1 }, cam: [15, -21, 19], tgt: [0, 0, -.5], spin: true },
+  ] },
+
+/* ---------- 2 研究問題（pipe） ---------- */
+{ st: 1, kick: '01 研究問題', title: '蛇形流道壓降高，CFD 逐案計算太慢', scene: 'pipe',
+  sopt: { n: 100, lab: { data: { t: '大量流道設計', s: '每一組都要估算壓降' }, dl: { t: '混合模型', s: '解析解 × (1 + ε)' }, db: { t: '600 筆合成訓練資料', s: 'LHS 取樣＋偏差模型' }, rank: { s: '綠色＝預測壓降較低' }, ver: { t: '少數候選再做詳細 CFD 驗證' } } },
+  ro: [
+    { l: '合成訓練樣本', f: () => '600', u: '筆' },
+    { l: '混合模型每筆推論', f: () => '≈ 0.4', u: 'ms', hi: true },
+    { l: '2000 筆批次推論', f: () => '0.8', u: 's' },
+  ],
+  param: '<div>方塊代表待評估的流道設計，數量與排序為示意；推論時間為原文實測值（Intel Core i7-12700K）。</div>',
+  content: `<div class="pt pain" data-s="0" data-on="0"><b>蛇形流道：分配均勻，但壓降偏高</b><span>壓降會轉成泵送的寄生耗功；原文指出設計不良時，泵送損失可占系統耗能 5–15%</span></div>
+  <div class="pt pain" data-s="1" data-on="1"><b style="height:46px;line-height:46px;white-space:nowrap">CFD 參數研究<em class="kw">太耗時</em></b><span>流場細節可信，但完整的參數研究常要數小時到數天，初期設計很難大量比較</span></div>`,
+  steps: [
+    { say: '蛇形流道分配均勻，代價是壓降比平行或指叉流道高，會變成泵送的寄生耗功。', set: { mode: 'idle' }, cam: [0, -17, 24], tgt: [0, .6, 0], lab: ['data', 'comsol'] },
+    { say: '如果每一組設計都交給 CFD 逐案求解，完整的參數研究要花上數小時到數天。', set: { mode: 'trad' }, cam: [0, -17, 24], tgt: [0, .6, 0], lab: ['comsol', 'done'] },
+    { say: '我們改用混合模型一次評估全部設計：每筆約 0.4 毫秒，2000 筆只要 0.8 秒。', set: { mode: 'dl' }, cam: [0, -17, 24], tgt: [0, .6, 0], lab: ['dl', 'db', 'rank'],
+      c: `${pt(2, '我們的策略：物理相關式＋機器學習修正', '以解析壓降為骨架，再由神經網路學習修正因子 ε', '2')}
+      <div class="row" data-s="2" style="align-items:center;gap:26px"><div class="big" style="font-size:54px">≈ 0.4 ms</div><div style="font-size:21px;line-height:1.5">每筆預測時間（原文實測）<br>2000 筆批次推論 0.8 s</div></div>
+      ${pt(3, '四個研究目標', '① 含 KOH 物性的解析壓降模型　② 機器學習修正框架<br>③ Monte Carlo 設計空間探索　④ 敏感度分析找出關鍵參數', '3')}` },
+    { say: '先用混合模型快速篩選，只把少數候選交給 CFD 或實驗做詳細確認。', set: { mode: 'verify' }, lab: ['ver'] },
+  ] },
+
+/* ---------- 3 幾何與解析模型（serp） ---------- */
+{ st: 2, kick: '02 方法', title: '解析模型：直線段摩擦＋彎道局部損失', scene: 'serp', sopt: SERP,
+  content: `${pt(0, '三個幾何參數', '通道寬 <i class="pm">W</i>、深 <i class="pm">D</i>、彎道數 <i class="pm">N</i>；截面特徵為水力直徑 D<sub>h</sub> = 2WD/(W+D) 與寬深比 α', '0')}
+  ${pt(1, '主要損失：直線段的管壁摩擦', 'Darcy-Weisbach 方程式；矩形管層流的 f·Re 採 Shah-London 多項式，只隨寬深比 α 改變', '1')}
+  ${pt(2, '次要損失：入口、出口與 N 個 180° 彎道', '採 Idelchik 損失係數；彎道係數固定為 K<sub>bend</sub> = 1.5，損失隨 N 累加', '2')}
+  <div class="eq" data-s="3" style="font-size:24px">ΔP<sub>analytical</sub> = [ f·L / D<sub>h</sub> + K<sub>in</sub> + K<sub>out</sub> + N·K<sub>bend</sub> ] · ρV² / 2<small>主要損失與次要損失合寫；KOH 密度 ρ 隨濃度與溫度、黏度 μ 隨溫度，由相關式計算</small></div>`,
+  param: '<div>3D 為示意：取 4 個彎道（同原文 CFD 幾何），W、D 依相對比例繪製；直線段長度與彎道半徑未依比例（原文 CFD 幾何為 50 mm 與 1.5 mm）。</div>',
+  steps: [
+    { say: '流道由寬度 W、深度 D 與彎道數 N 決定；電解液從入口流入，由出口流出。', set: { flow: 1, pc: 0 }, cam: [15, -21, 19], tgt: [0, 0, -.5], lab: ['in', 'out'] },
+    { say: '沿程壓力由入口一路降到出口；直線段的損失主要來自管壁摩擦。', set: { flow: 1, pc: 1 }, cam: [15, -21, 19], tgt: [0, 0, -.5], lab: ['pin', 'pout', 'str'] },
+    { say: '每個 180 度彎道再疊加一段局部損失，彎道越多，累積越多。', set: { flow: 1, pc: 1 }, cam: [15, -21, 19], tgt: [0, 0, -.5], hot: ['bend'], lab: ['bend'] },
+    { say: '從截面看，W 和 D 決定水力直徑與寬深比；兩類損失相加就是解析壓降。', set: { flow: 0, pc: 0, sec: 1 }, focus: ['plate', 'str', 'sec'], cam: [0, -29, 3], tgt: [0, 0, -.8], lab: ['sec'] },
+  ] },
+
+/* ---------- 4 混合框架（mlp） ---------- */
+{ st: 2, kick: '02 方法', title: '混合模型：解析解乘上 ML 修正因子', scene: 'mlp',
+  sopt: { layers: MLP_LAYERS, reg: false, act: 'ReLU', inT: '6 個輸入特徵', outT: '修正因子 ε' },
+  content: `${pt(0, '乘法修正', '神經網路只預測修正因子 ε，再乘回解析解', '0')}
+  <div class="eq" data-s="0" style="font-size:28px">ΔP<sub>hybrid</sub> = ΔP<sub>analytical</sub> × (1 + ε)</div>
+  ${pt(1, '為什麼用乘法', '修正量隨壓降大小等比例縮放；預測仍以流體力學相關式為骨架，不是純黑盒', '1')}
+  ${pt(2, '網路與訓練', `<i class="pm">${MLP_LAYERS.join('–')}</i>、ReLU、Xavier 初始化；SGD 學習率 <i class="pm">0.003</i>、全批次 <i class="pm">2000</i> epochs、z-score 標準化；可訓練參數 <i class="pm">${mlpParams(MLP_LAYERS)}</i> 個（依架構計算）`, '2')}
+  <div class="note" data-s="2">Python 3.10、NumPy 1.24；Intel Core i7-12700K、64 GB RAM；隨機種子 42</div>`,
+  param: '<div>3D 為示意：神經元依 6–32–16–8–1 架構排列；連線顏色深淺不代表實際權重。</div>',
+  steps: [
+    { say: '混合模型的核心很簡單：解析解乘上 1 加 ε，ε 由神經網路預測。', cam: [5, -21, 3], tgt: [0, 0, 0], lab: ['in', 'out'] },
+    { say: '用乘法，修正量會隨壓降大小縮放，預測始終建立在流體力學的骨架上。', set: { pulse: 1 }, cam: [5, -21, 3], tgt: [0, 0, 0], lab: ['out'] },
+    { say: '修正網路是 6–32–16–8–1 的多層感知器，以 SGD 訓練 2000 個 epoch。', set: { pulse: 1 }, cam: [5, -21, 3], tgt: [0, 0, 0], lab: ['in', 'h1', 'h2', 'h3', 'out'] },
+  ] },
+
+/* ---------- 5 合成訓練資料 ---------- */
+{ st: 2, kick: '02 方法', title: '訓練資料：600 筆合成樣本，CFD 只用來校正偏差',
+  content: `<div class="row grow" style="gap:36px">
+  <div class="col" style="flex:1.05;gap:16px">
+    ${pt(0, '偏差模型重現解析解的系統誤差', '在解析壓降上乘上隨 Re 與 D<sub>h</sub> 變化的偏差項，再疊加 σ = 4.0% 的高斯雜訊，當作合成的「真值」', '0')}
+    ${pt(1, 'CFD 只校正偏差結構', '偏差項的係數以 20 組 COMSOL 結果擬合；這 20 組 CFD 壓降<strong>沒有</strong>放進 MLP 的訓練資料', '1')}
+    ${pt(2, '拉丁超立方取樣 600 筆', '六維設計空間，80/20 依 Re 分層切分；Re = 100–2500 全為層流；KOH 密度與黏度逐筆由相關式計算', '2')}
+    ${pt(3, '結果不依賴雜訊與亂數設定', '雜訊改為 2.0% 或 6.0%：MAPE 變化 &lt; 0.1 個百分點；換 5 組隨機種子：MAPE 2.80–3.46%（平均 3.08%）', '3')}
+  </div>
+  <div class="col" style="flex:.95;gap:12px;justify-content:center">
+    <table class="tb tight" data-s="2" style="font-size:21px">
+      <tr><th>參數</th><th>訓練資料（LHS）</th><th>CFD 驗證案例</th></tr>
+      <tr><td>溫度 T</td><td class="n">40–80 °C</td><td class="n">45–78 °C</td></tr>
+      <tr><td>KOH 濃度 C</td><td class="n">15–35 wt%</td><td class="n">16–34 wt%</td></tr>
+      <tr><td>寬度 W</td><td class="n">0.6–1.8 mm</td><td class="n">0.65–1.6 mm</td></tr>
+      <tr><td>深度 D</td><td class="n">0.3–1.0 mm</td><td class="n">0.32–0.85 mm</td></tr>
+      <tr><td>流量 Q</td><td class="n">20–100 mL/min</td><td class="n">25–95 mL/min</td></tr>
+      <tr><td>彎道數 N</td><td class="n">4–12</td><td class="n">固定 4</td></tr>
+      <tr><td>雷諾數 Re</td><td class="n">100–2500</td><td class="n">570–1817</td></tr>
+    </table>
+    <div class="note" data-s="2">依原文 §3.3.4、§3.3.5 整理；CFD 驗證案例共 20 組</div>
+  </div></div>`,
+  steps: [
+    { say: '訓練資料是合成的：在解析解上加入隨 Re 與水力直徑變化的偏差，再加 4% 的雜訊。' },
+    { say: '偏差的形狀由 20 組 COMSOL 結果校正，但 CFD 壓降本身沒有拿來訓練網路。' },
+    { say: '我們以拉丁超立方在六維設計空間取 600 筆，CFD 驗證案例都落在訓練範圍內。' },
+    { say: '把雜訊改成 2% 或 6%、或換 5 組隨機種子，MAPE 都維持在 3% 左右。' },
+  ] },
+
+/* ---------- 6 CFD 設定與網格獨立性 ---------- */
+{ st: 3, kick: '03 驗證結果', title: '網格獨立性：最後兩次加密的壓降差都低於 1.2%',
+  content: `<div class="row grow" style="gap:40px">
+  <div class="col" style="flex:1.25;gap:8px;justify-content:center">
+    <div style="font-size:21px;font-weight:700" data-s="1">五種網格密度的壓降（Pa）</div>
+    <div data-s="1">${GRID_SVG}</div>
+    <div class="note" data-s="1">依原文表 1 數據重繪；線段旁的百分比為相鄰兩種網格的相對差異；橘點為選用網格</div>
+  </div>
+  <div class="col" style="flex:.85;gap:18px;justify-content:center">
+    ${pt(0, 'COMSOL Multiphysics 6.2 三維模型', '4 個彎道、直線段 50 mm、彎道半徑 1.5 mm；掃掠網格，壁面加密邊界層', '0')}
+    ${pt(0, '邊界條件', '入口：對應流量 Q 的均勻速度；出口：表壓 0；壁面：無滑移', '0')}
+    ${pt(2, '選用 179,424 個元素', '與最密網格（224,224 個元素）的壓降差 0.54%，兼顧精度與計算量', '2')}
+  </div></div>`,
+  steps: [
+    { say: '驗證用的 CFD 是以 COMSOL 6.2 建立的完整三維蛇形流道，共 4 個彎道。' },
+    { say: '五種網格從約 4.5 萬到 22.4 萬個元素，壓降隨加密逐步收斂。' },
+    { say: '最後選用約 17.9 萬個元素的網格，和最密網格只差 0.54%。' },
+  ] },
+
+/* ---------- 7 與 20 組 CFD 比較 ---------- */
+{ st: 3, kick: '03 驗證結果', title: '與 20 組 CFD 比較：MAPE 由 26.7% 降到 2.9%',
+  content: `<div class="row grow" style="gap:44px">
+  <div class="col" style="flex:1.2;gap:8px;justify-content:center">
+    <div class="lead" style="margin-bottom:4px">解析模型 vs. 混合模型（20 組 COMSOL CFD 案例）</div>
+    <div class="bars" style="gap:9px">${pairBars}</div>
+    <div class="note" style="margin-top:6px">依原文 §4.5 數據重繪；三項指標共用同一刻度（0–52.8%）</div>
+  </div>
+  <div class="col" style="flex:.8;justify-content:center;gap:24px">
+    <div data-s="2"><div class="big" style="font-size:56px">R² 0.9960</div><div style="font-size:20px;margin-top:8px">混合模型；解析模型為 0.9415</div></div>
+    <div data-s="2"><div class="big" style="font-size:44px;color:#2d5f8f">−26.7% → +0.4%</div><div style="font-size:20px;margin-top:8px">平均偏差：解析模型系統性低估，修正後接近零</div></div>
+    <div class="note" data-s="2">原文另比較只用原始參數的純 ML 模型，表現介於兩者之間。</div>
+    <div class="warn" data-s="3">這 20 組 CFD 也用來校正偏差模型，因此是<b>一致性檢查</b>，不是完全獨立的驗證；適用範圍為 Re 570–1817、4 個彎道的單相層流。</div>
+  </div></div>`,
+  steps: [
+    { say: '把兩個模型和 20 組 COMSOL 結果比對：MAPE 從 26.7% 降到 2.9%。' },
+    { say: '誤差的標準差從 12.7% 降到 2.3%，最大誤差從 52.8% 降到 8.8%。' },
+    { say: 'R 平方由 0.9415 提高到 0.996，解析模型約 27% 的低估也被修正到接近零。' },
+    { say: '要注意，這批 CFD 也參與了偏差校正，所以這是一致性檢查，獨立驗證還要再做。' },
+  ] },
+
+/* ---------- 8 誤差來源與文獻交叉比對 ---------- */
+{ st: 3, kick: '03 驗證結果', title: '誤差來源：固定的彎道係數低估了彎道損失',
+  content: `<div class="row grow" style="gap:44px">
+  <div class="col" style="flex:1.05;gap:18px;justify-content:center">
+    ${pt(0, '彎道項：對照 Maharudrayya et al. 的層流 CFD 相關式', '在本研究驗證案例的條件（W/D ≈ 1.9–2.0、Re 570–1817）下，其超額彎道損失係數 ξ 約為 4.6–5.6', '0')}
+    ${KBEND}
+    <div class="note" data-s="1">依原文 §4.6 數據重繪（刻度 0–5.6；淺色段為 4.6–5.6 的範圍）</div>
+    <div class="lead" data-s="1" style="font-size:25px">解析模型的彎道項偏低，正是修正因子 ε 要學的<em>系統性偏差</em></div>
+  </div>
+  <div class="col" style="flex:.95;gap:16px;justify-content:center">
+    ${pt(2, '摩擦項：與 Chu et al. 的微流道實驗相符', '彎曲矩形微流道，D<sub>h</sub> 0.067–0.257 mm、Re 10–600；換成 Darcy 定義後，與本模型的 f·Re 幾乎一致', '2')}
+    <table class="tb tight" data-s="2" style="font-size:21px">
+      <tr><th>寬深比 α</th><th>Chu et al.（Darcy）</th><th>本模型 f·Re</th></tr>
+      <tr><td class="n">0.5</td><td class="n">62.2</td><td class="n">62.23</td></tr>
+      <tr><td class="n">0.667</td><td class="n">58.9</td><td class="n">58.85</td></tr>
+      <tr><td class="n">1.0</td><td class="n">56.9</td><td class="n">56.92</td></tr>
+    </table>
+    <div class="note" data-s="2">依原文 §4.6 整理；Chu et al. 原以 Fanning 定義報告，乘以 4 換為 Darcy</div>
+  </div></div>`,
+  steps: [
+    { say: '解析模型為什麼會低估？我們把彎道係數和 Maharudrayya 等人的層流 CFD 相關式比較。' },
+    { say: '在相同的寬深比與 Re 範圍，文獻的超額損失係數是 4.6 到 5.6，本模型只用 1.5。' },
+    { say: '摩擦項則和 Chu 等人的實驗相符；誤差主要來自彎道，正好交給 ε 修正。' },
+  ] },
+
+/* ---------- 9 敏感度分析 ---------- */
+{ st: 4, kick: '04 設計應用', title: '敏感度分析：通道深度對壓降的影響最大',
+  content: `<div class="row grow" style="gap:40px">
+  <div class="col" style="flex:.95;gap:16px;justify-content:center">
+    ${pt(0, 'Monte Carlo 取樣 2000 組設計點', '與壓降的相關係數：Re <i class="pm">0.85</i>、流量 <i class="pm">0.68</i>、寬度 <i class="pm">−0.72</i>', '0')}
+    ${pt(1, '正規化敏感度 S<sub>i</sub>', '在參考條件下，壓降相對變化與參數相對變化的比值（×100%）；例如深度 −742.5% 代表深度增加 1%，壓降約降 7.4%', '1')}
+    <div class="lead" data-s="2" style="font-size:25px">深度與寬度主導壓降；溫度、濃度約小<em>一個數量級</em></div>
+    ${pt(3, '製造公差的啟示', '深度的敏感度約為寬度的 1.9 倍（依表 3 計算）；CNC 銑削或微放電加工應優先管控深度精度', '3')}
+  </div>
+  <div class="col" style="flex:1.05;justify-content:center;gap:14px">
+    <div style="font-size:21px;font-weight:700" data-s="1">正規化敏感度係數 S<sub>i</sub></div>
+    <div data-s="1">${sensBars(1)}</div>
+    <div class="note" data-s="1">依原文表 3 數據重繪；深藍＝參數增加使壓降下降，橘色＝使壓降上升</div>
+  </div></div>`,
+  steps: [
+    { say: 'Monte Carlo 取樣 2000 組設計：壓降和 Re、流量正相關，和寬度負相關。' },
+    { say: '正規化敏感度把各參數放在同一把尺上：深度是負 742.5%，寬度是負 384.3%。' },
+    { say: '溫度與 KOH 濃度的影響約小一個數量級，彎道數的影響最小。' },
+    { say: '所以加工時優先控制深度精度，比把所有尺寸一律收緊更划算。' },
+  ] },
+
+/* ---------- 10 設計建議（serp） ---------- */
+{ st: 4, kick: '04 設計應用', title: '設計建議：先快速篩選，再以兩相 CFD 確認', scene: 'serp', sopt: { ...SERP, W: 1.55, D: .9 },
+  content: `${pt(0, '追求最低壓降', 'W ≈ 1.5–1.6 mm、D ≈ 0.9 mm、Q ≈ 20 mL/min', '0')}
+  ${pt(1, '平衡設計', 'W = 1.0–1.2 mm、D = 0.5–0.6 mm、Q = 40–60 mL/min；彎道半徑 R<sub>bend</sub> ≥ 2D<sub>h</sub>，減少局部損失', '1')}
+  <div class="warn" data-s="2"><b>適用範圍：</b>穩態、充分發展的單相 KOH 層流（低電流密度、氣泡體積分率 &lt; 5%）。實際在 0.5–2.0 A/cm² 操作時，氣泡通常使壓降再高 20–50%。</div>
+  <div class="warn" data-s="3">最低壓降那組的 D ≈ 0.9 mm、Q ≈ 20 mL/min 在訓練範圍內，但超出 CFD 驗證案例（D 0.32–0.85 mm、Q 25–95 mL/min）；N &gt; 12 則超出訓練範圍，屬外插。</div>`,
+  param: '<div>3D 取建議範圍的中間值繪製：最低壓降 W 1.55／D 0.90 mm；平衡設計 W 1.10／D 0.55 mm。直線段長度與彎道半徑未依比例。</div>',
+  steps: [
+    { say: '若只追求最低壓降：寬約 1.5 到 1.6、深約 0.9 毫米，搭配低流量。', set: { flow: 1, pc: 1, sec: 1, W: 1.55, D: .9 }, cam: [14, -26, 18], tgt: [0, 0, -.6], lab: ['sec'] },
+    { say: '平衡設計取寬 1.0 到 1.2、深 0.5 到 0.6 毫米，彎道半徑至少兩倍水力直徑。', set: { flow: 1, pc: 1, sec: 1, W: 1.1, D: .55 }, cam: [14, -26, 18], tgt: [0, 0, -.6], lab: ['sec', 'bend'] },
+    { say: '這些建議只適用單相層流；實際產氣時，氣泡通常讓壓降再高 20 到 50%。', set: { flow: 1, pc: 1, sec: 0, W: 1.1, D: .55 }, cam: [15, -21, 19], tgt: [0, 0, -.5] },
+    { say: '最低壓降那組尺寸已超出 CFD 驗證範圍，最終設計仍需兩相 CFD 或實驗確認。', set: { flow: 1, pc: 1, sec: 0, W: 1.55, D: .9 }, cam: [15, -21, 19], tgt: [0, 0, -.5] },
+  ] },
+
+/* ---------- 11 結論與限制 ---------- */
+{ st: 5, kick: '05 結論', title: '結論：物理骨架加 ML 修正，兼顧速度與準確度',
+  content: `<div class="row grow" style="gap:44px">
+  <div class="col" style="gap:16px">
+    <div class="lead" data-s="0">主要發現</div>
+    ${pt(0, '準確度', '對 20 組 CFD：MAPE 26.7% → 2.9%，R² = 0.9960')}
+    ${pt(0, '速度', '每筆約 0.4 ms，2000 筆 0.8 s，適合初期大量篩選')}
+    ${pt(1, '關鍵參數', '深度與寬度主導壓降；加工應優先控制深度公差')}
+    ${pt(1, 'CFD 基準', '網格獨立性確認：最後兩次加密的壓降差 &lt; 1.2%')}
+  </div>
+  <div class="col" style="gap:16px">
+    <div class="lead" data-s="2">限制與未來工作</div>
+    <div class="warn" data-s="2">CFD 案例同時用於校正偏差，屬一致性檢查；CFD 只驗證 N = 4、<span style="white-space:nowrap">Re 570–1817</span>；僅適用單相層流。</div>
+    ${pt(2, '實體原型實驗', '取得最直接的模型驗證')}
+    ${pt(2, '延伸到兩相流', '納入氣泡效應與空隙率關係式')}
+    ${pt(2, '更多幾何與最佳化', '不同彎道數與平行蛇形等幾何；結合基因演算法；公開程式碼與資料')}
+  </div></div>`,
+  steps: [
+    { say: '總結：混合模型對 20 組 CFD 的 MAPE 從 26.7% 降到 2.9%，每筆預測約 0.4 毫秒。' },
+    { say: '敏感度分析指出深度與寬度最關鍵，網格獨立性也確認了 CFD 基準可靠。' },
+    { say: '限制是單相假設與非獨立驗證；接下來會做原型實驗、兩相流與更多幾何。' },
+  ] },
+
+/* ---------- 12 原文與引用 ---------- */
+{ st: 5, kick: 'CITATION', title: '完整圖表與推導請見原文',
+  content: `<div class="col grow" style="gap:26px;justify-content:center">
+  <div class="lead" data-s="0">原文書目</div>
+  <div class="card on" data-s="0" style="padding:24px 30px;gap:12px">
+    <span style="font-size:23px;line-height:1.6;color:var(--ink)">P.-J. Chen, Physics-based machine learning framework for pressure drop prediction in anion exchange membrane electrolyzer serpentine flow channels, <i>Journal of Power Sources</i> 677 (2026) 239937.</span>
+    <span style="font-size:22px">DOI：<a class="ui" href="https://doi.org/10.1016/j.jpowsour.2026.239937" target="_blank" rel="noopener" style="color:var(--blue);font-family:var(--mono)">https://doi.org/10.1016/j.jpowsour.2026.239937</a></span>
+  </div>
+  <div class="row" data-s="1" style="gap:24px">
+    <div class="card" style="flex:1.7"><div class="n">說明</div><b>完整圖表、推導與討論請見原文</b><span>本簡報為示意摘要版：圖表依原文內文與表格數據重繪，3D 模型為示意，未收錄期刊原圖。</span></div>
+    <div class="card" style="flex:1"><div class="n">計畫補助</div><b>NSTC 114-2637-E-167-015</b><span>國家科學及技術委員會</span></div>
+  </div></div>`,
+  steps: [
+    { say: '這是原文的完整書目與 DOI，點連結可以直接開啟期刊頁面。' },
+    { say: '完整的圖表、推導與討論請見原文；本研究由國科會計畫補助。' },
+  ] },
+
+  ],
+};
+
+//@@ENGINE_START（以下為引擎，不用改）
+/* ================= 引擎 ================= */
+const SLIDES = DECK.slides;
+SLIDES.forEach((S, i) => { S.id = 's' + i; S.kind = S.kind || (S.scene ? 'model' : 'flat'); if (!S.steps || !S.steps.length) S.steps = [{}]; });
+let cur = null, curI = -1;
+const tw = { active: false };
+
+function init3d(S) {
+  S.scene3 = new THREE.Scene(); S.world = new THREE.Group(); S.scene3.add(S.world);
+  S.scene3.add(new THREE.HemisphereLight(0xffffff, 0xaab8bf, 1.35));
+  const d1 = new THREE.DirectionalLight(0xffffff, 1.45); d1.position.set(8, -12, 20); S.scene3.add(d1);
+  const d2 = new THREE.DirectionalLight(0xdfe8ff, .55); d2.position.set(-14, 10, 6); S.scene3.add(d2);
+  S.parts = {}; S.egs = ['main']; S.ex = {}; S.exT = {};
+}
+function prep(S) {
+  if (S.ready) return;
+  if (S.scene) {
+    const sc = SCENES[S.scene](S.sopt || {}); S.sc = sc;
+    S.params = { ...(sc.params || {}), ...(S.params || {}) };
+    S.labels = { ...(sc.labels || {}), ...(S.labels || {}) };
+    S.camScale = S.camScale || sc.camScale || 1;
+    S.ro = S.ro || sc.ro; S.controls = S.controls || sc.controls;
+    init3d(S); sc.build(S);
+    for (const g of S.egs) { S.ex[g] = 0; S.exT[g] = 0; }
+  } else S.params = { ...(S.params || {}) };
+  S.target = { ...S.params }; S.defaults = { ...S.params };
+  S.ready = true;
+}
+
+const SHOT = location.search.includes('shot');
+function flyTo(pos, tgt, dur, jump) {
+  if (SHOT) { dur = .01; jump = false; }
+  if (jump) {
+    const o = V3(pos).sub(V3(tgt)); o.applyAxisAngle(new THREE.Vector3(0, 0, 1), -0.6).multiplyScalar(1.5);
+    camera.position.copy(V3(tgt).add(o)); controls.target.copy(V3(tgt));
+  }
+  tw.p0 = camera.position.clone(); tw.t0 = controls.target.clone(); tw.p1 = V3(pos); tw.t1 = V3(tgt);
+  tw.k = 0; tw.d = dur; tw.active = true; controls.enabled = false;
+}
+function stepTween(dt) {
+  if (!tw.active) return;
+  tw.k = Math.min(1, tw.k + dt / tw.d); const e = ease(tw.k);
+  const t = tw.t0.clone().lerp(tw.t1, e), o0 = tw.p0.clone().sub(tw.t0), o1 = tw.p1.clone().sub(tw.t1);
+  const r = THREE.MathUtils.lerp(o0.length(), o1.length(), e);
+  const q = new THREE.Quaternion().setFromUnitVectors(o0.clone().normalize(), o1.clone().normalize());
+  const dir = o0.normalize().applyQuaternion(new THREE.Quaternion().slerp(q, e));
+  camera.position.copy(t).addScaledVector(dir, r); controls.target.copy(t); camera.lookAt(t);
+  if (tw.k >= 1) { tw.active = false; controls.enabled = true; controls.update(); }
+}
+
+function setParam(S, k, v, snap) {
+  if (S.sc && S.sc.discrete && S.sc.discrete.includes(k)) snap = true;
+  if (typeof v === 'number' && typeof S.params[k] === 'number' && !snap) S.target[k] = v;
+  else { const old = S.params[k]; S.params[k] = v; S.target[k] = v; if (old !== v && S.sc && S.sc.onParam) S.sc.onParam(S, k, v, old); }
+}
+function camPos(S, st) { const k = S.camScale || 1; return st.cam.map((v, i) => st.tgt[i] + (v - st.tgt[i]) * k); }
+
+/* 內容：同一頁內以 data-s 逐步顯現，或以 step.c 整段替換 */
+function pick(S, i, key, def) { for (let j = i; j >= 0; j--) { const st = S.steps[j]; if (st && st[key] !== undefined) return [st[key], key + j]; } return [def || '', key + 'd']; }
+function inRange(spec, i) { return String(spec).split(',').some(r => { const [a, b] = r.split('-').map(Number); return b === undefined ? i === a : i >= a && i <= b; }); }
+function reveal(root, i) {
+  if (!root) return;
+  root.querySelectorAll('[data-s]').forEach(e => e.classList.toggle('vis', i >= +e.dataset.s));
+  root.querySelectorAll('[data-h]').forEach(e => e.classList.toggle('gone', i >= +e.dataset.h));
+  root.querySelectorAll('[data-on]').forEach(e => e.classList.toggle('on', inRange(e.dataset.on, i)));
+  root.querySelectorAll('[data-dim]').forEach(e => e.classList.toggle('dim', inRange(e.dataset.dim, i)));
+  root.querySelectorAll('[data-w]').forEach(e => { const [a, w] = e.dataset.w.split(':'); e.style.width = i >= +a ? w : '0'; });
+}
+function fill(box, S, i, key, def) {
+  const [html, id] = pick(S, i, key, def);
+  if (box.dataset.id !== S.id + id) {
+    box.dataset.id = S.id + id;
+    box.innerHTML = `<div class="ci">${typeof html === 'function' ? html(S) : html}</div>`;
+    const ci = box.firstChild; requestAnimationFrame(() => requestAnimationFrame(() => reveal(ci, S.step)));
+  } else reveal(box.firstChild, i);
+}
+function setLayout(cls) { stage.classList.remove('L-model', 'L-wide', 'L-flat', 'L-cover'); stage.classList.add(cls); }
+
+function applyStep(S, i, jump) {
+  S.step = i; const st = S.steps[i] || {};
+  const set = { ...S.defaults, ...(st.set || {}) };
+  for (const k in set) setParam(S, k, set[k], st.snap || jump);
+  setLayout(S.kind === 'model' ? (st.wide ? 'L-wide' : 'L-model') : S.kind === 'cover' ? 'L-cover' : 'L-flat');
+  fill($('content'), S, i, 'c', S.content);
+  const pc = $('pc'); fill(pc, S, i, 'p', S.param); pc.dataset.dyn = '';
+  if (S.scene) {
+    const ex = typeof st.ex === 'number' ? { main: st.ex } : (st.ex || {});
+    for (const g of S.egs) S.exT[g] = ex[g] || 0;
+    for (const n in S.parts) { const p = S.parts[n]; p.visT = st.focus ? (match(n, st.focus) ? 1 : 0.05) : 1; p.hotT = st.hot && match(n, st.hot) ? 1 : 0; }
+    if (st.cam) flyTo(camPos(S, st), st.tgt, st.dur || 1.6, jump);
+    controls.autoRotate = !!st.spin;
+    makeLabels(S, (st.lab || []).map(id => S.labels[id]).filter(Boolean), st.hot || []);
+  } else { makeLabels(S, [], []); controls.autoRotate = false; }
+  $('sayno').textContent = `${i + 1} / ${S.steps.length}`;
+  const tx = $('saytx'); tx.style.opacity = 0; setTimeout(() => { tx.innerHTML = st.say || ''; tx.style.opacity = 1; }, 140);
+  $('dots').innerHTML = S.steps.length > 1 ? S.steps.map((_, k) => `<b class="${k === i ? 'on' : k < i ? 'done' : ''}"></b>`).join('') : '';
+}
+
+/* 標籤（引線＋白框） */
+let LB = [];
+function makeLabels(S, specs, hot) {
+  const lay = $('lbl'), svg = $('lsvg');
+  LB.forEach(l => { l.el.remove(); l.ln.remove(); l.dot.remove(); }); LB = [];
+  specs.forEach((sp, i) => {
+    const el = document.createElement('div'); el.className = 'tag' + (sp.hot || (hot.length && match(sp.p, hot)) ? ' hot' : '');
+    el.innerHTML = sp.t + (sp.s ? `<small>${sp.s}</small>` : ''); el.style.opacity = 0; lay.appendChild(el);
+    const ln = document.createElementNS('http://www.w3.org/2000/svg', 'line'); ln.setAttribute('stroke', '#6d7f8c'); ln.setAttribute('stroke-width', '1.2');
+    const dot = document.createElementNS('http://www.w3.org/2000/svg', 'circle'); dot.setAttribute('r', '3.5'); dot.setAttribute('fill', '#e07b24');
+    svg.appendChild(ln); svg.appendChild(dot);
+    LB.push({ sp, el, ln, dot, born: performance.now() + 650 + i * 130 });
+  });
+}
+const tmpV = new THREE.Vector3();
+function updateLabels(S) {
+  const now = performance.now();
+  for (const L of LB) {
+    const p = S.parts[L.sp.p]; if (!p) continue;
+    const at = typeof L.sp.at === 'function' ? L.sp.at(S) : L.sp.at;
+    tmpV.set(...at); p.root.localToWorld(tmpV); tmpV.project(camera);
+    const x = (tmpV.x + 1) / 2 * VW, y = (1 - tmpV.y) / 2 * VH, ok = tmpV.z < 1 && now > L.born;
+    const bx = x + L.sp.dx, by = y + L.sp.dy, w = L.el.offsetWidth, h = L.el.offsetHeight;
+    let lx = L.sp.dx < 0 ? bx - w : bx; lx = clamp(lx, 4, VW - w - 4); const ty = clamp(by - h / 2, 4, VH - h - 4);
+    L.el.style.left = lx + 'px'; L.el.style.top = ty + 'px'; L.el.style.opacity = ok ? 1 : 0;
+    L.ln.setAttribute('x1', x); L.ln.setAttribute('y1', y); L.ln.setAttribute('x2', L.sp.dx < 0 ? lx + w : lx); L.ln.setAttribute('y2', ty + h / 2);
+    L.ln.style.opacity = L.dot.style.opacity = ok ? 1 : 0; L.dot.setAttribute('cx', x); L.dot.setAttribute('cy', y);
+  }
+}
+
+/* 參數面板：讀數＋控制 */
+function buildUI(S) {
+  const c = $('ctrl'); c.innerHTML = ''; S.ui = [];
+  for (const d of (S.controls || [])) {
+    if (d.type === 'seg') d.opts.forEach(([v, t]) => {
+      const b = document.createElement('button'); b.textContent = t; b.onclick = () => setParam(S, d.key, v, true); c.appendChild(b);
+      S.ui.push(() => b.classList.toggle('on', S.params[d.key] === v));
+    });
+    else if (d.type === 'toggle') { const b = document.createElement('button'); b.textContent = d.label; b.onclick = () => setParam(S, d.key, !S.params[d.key], true); c.appendChild(b); S.ui.push(() => b.classList.toggle('on', !!S.params[d.key])); }
+    else if (d.type === 'btn') { const b = document.createElement('button'); b.textContent = d.label; b.onclick = () => d.fn(S); c.appendChild(b); }
+  }
+  const mb = $('mbtn'); mb.innerHTML = '';
+  const ro = $('ro'); ro.innerHTML = ''; S.roEl = [];
+  for (const r of (S.ro || [])) {
+    const d = document.createElement('div'); d.className = 'r' + (r.hi ? ' hi' : ''); if (r.w) d.style.flex = r.w;
+    d.innerHTML = `<div class="l">${r.l}</div><div class="v"><span></span><small>${r.u || ''}</small></div>`;
+    ro.appendChild(d); S.roEl.push([d.querySelector('span'), r.f]);
+  }
+  $('mtag').innerHTML = S.scene && !S.noTag ? '<b>此模型為示意</b>' : '';
+}
+
+function drawRoute(S) {
+  const r = $('route'), st = DECK.stations; r.innerHTML = '<div class="ln"></div><div class="prog"></div>';
+  const x0 = 150, x1 = W - 190, cur = S.st ?? -1;
+  st.forEach((s, i) => {
+    const x = x0 + (x1 - x0) * i / (st.length - 1);
+    const d = document.createElement('div'); d.className = 'st' + (i === cur ? ' cur' : i < cur ? ' past' : '');
+    d.style.left = x + 'px'; d.innerHTML = `<b>${i + 1}</b><span>${s}</span>`; r.appendChild(d);
+  });
+  r.querySelector('.prog').style.width = cur >= 0 ? (x0 - 80 + (x1 - x0) * cur / (st.length - 1)) + 'px' : '0px';
+}
+
+
+/* 章節帶入：大字置中 → 約 1 秒後縮小飛到下方進度條 */
+const chapEl = document.createElement('div'); chapEl.id = 'chap';
+chapEl.innerHTML = '<div class="bg"></div><div class="ck"></div><div class="cn"></div><div class="cl"></div>';
+stage.appendChild(chapEl);
+let chapT = [];
+function chapEnd() {
+  chapT.forEach(clearTimeout); chapT = [];
+  chapEl.className = ''; chapEl.style.display = 'none';
+  const w = document.querySelector('#route .st.wait'); if (w) w.classList.remove('wait');
+}
+function chapIntro(i) {
+  chapEnd();
+  const cn = chapEl.querySelector('.cn');
+  chapEl.querySelector('.ck').textContent = 'CHAPTER ' + String(i + 1).padStart(2, '0');
+  cn.textContent = DECK.stations[i]; cn.style.transform = ''; cn.style.color = ''; cn.style.fontWeight = '';
+  chapEl.style.display = 'block'; void chapEl.offsetWidth; chapEl.classList.add('in');
+  chapT.push(setTimeout(() => {
+    const sp = document.querySelectorAll('#route .st')[i]; if (!sp) return chapEnd();
+    sp.classList.add('wait');
+    const k = stage.getBoundingClientRect().width / W, sr = stage.getBoundingClientRect();
+    const t = sp.querySelector('span').getBoundingClientRect(), c = cn.getBoundingClientRect();
+    const dx = ((t.left + t.width / 2) - (c.left + c.width / 2)) / k, dy = ((t.top + t.height / 2) - (c.top + c.height / 2)) / k;
+    const s = t.width / c.width;
+    chapEl.classList.add('fly');
+    cn.style.transform = `translate(${dx}px, ${dy}px) translate(-50%,-50%) scale(${s})`;
+    cn.style.color = getComputedStyle(sp.querySelector('span')).color;
+    chapT.push(setTimeout(chapEnd, 800));
+  }, 1250));
+}
+
+function goSlide(n, atEnd, stepAt) {
+  if (n < 0 || n >= SLIDES.length) return;
+  const prevSt = cur ? cur.st : null, nst = SLIDES[n].st;
+  if (!SHOT && cur && n > curI && nst !== prevSt && nst > 0) chapIntro(nst); else chapEnd();
+  const fade = $('fade'); fade.style.opacity = 1;
+  setTimeout(() => {
+    const S = SLIDES[n]; prep(S); cur = S; curI = n;
+    $('kick').textContent = S.kick || ''; $('ttl').textContent = S.title || '';
+    $('pgb').textContent = `${n + 1} / ${SLIDES.length}`;
+    glc.style.visibility = S.scene ? 'visible' : 'hidden'; $('say').style.visibility = S.noSay ? 'hidden' : 'visible';
+    buildUI(S); drawRoute(S);
+    applyStep(S, stepAt !== undefined ? Math.min(stepAt, S.steps.length - 1) : (atEnd ? S.steps.length - 1 : 0), true);
+    try { history.replaceState(null, '', '#' + (n + 1)); } catch (e) { }
+    fade.style.opacity = 0;
+    if (SHOT) { for (let k = 0; k < 160; k++) frame(.05); LB.forEach(l => l.born = 0); frame(.05); }
+  }, 220);
+}
+function next() { if (!cur) return; if (chapEl.style.display === 'block') { chapEnd(); return; } if (cur.step < cur.steps.length - 1) applyStep(cur, cur.step + 1); else goSlide(curI + 1); }
+function prev() { if (!cur) return; if (cur.step > 0) applyStep(cur, cur.step - 1); else goSlide(curI - 1, true); }
+
+/* 輸入 */
+let down = null;
+stage.addEventListener('pointerdown', e => { if (e.target.closest('.ui')) { down = null; return; } down = { x: e.clientX, y: e.clientY }; });
+stage.addEventListener('pointerup', e => {
+  if (!down) return; const moved = Math.hypot(e.clientX - down.x, e.clientY - down.y) > 6; down = null;
+  if (moved || e.target.closest('.ui')) return;
+  if (e.button === 0) next(); else if (e.button === 2) prev();
+});
+stage.addEventListener('contextmenu', e => e.preventDefault());
+addEventListener('keydown', e => {
+  const k = e.key;
+  if (['ArrowRight', 'PageDown', ' ', 'Enter'].includes(k)) { e.preventDefault(); next(); }
+  else if (['ArrowLeft', 'PageUp', 'Backspace'].includes(k)) { e.preventDefault(); prev(); }
+  else if (k === 'ArrowDown') { e.preventDefault(); goSlide(curI + 1); }
+  else if (k === 'ArrowUp') { e.preventDefault(); goSlide(curI - 1); }
+  else if (k === 'Home') goSlide(0); else if (k === 'End') goSlide(SLIDES.length - 1);
+  else if (k === 'z' || k === 'Z') goSlide(0);
+  else if (/^[1-9]$/.test(k) && !e.ctrlKey && !e.altKey && !e.metaKey) { const t = SLIDES.findIndex(s => s.st === +k - 1); if (t >= 0) goSlide(t); }
+  else if (k === 'f' || k === 'F') fs();
+  else if ((k === 'r' || k === 'R') && cur && cur.scene) { const st = cur.steps[cur.step]; if (st.cam) flyTo(camPos(cur, st), st.tgt, 1.2); }
+});
+function fs() { if (!document.fullscreenElement) document.documentElement.requestFullscreen().catch(() => { }); else document.exitFullscreen(); }
+$('bPrev').onclick = prev; $('bNext').onclick = next; $('bFs').onclick = fs;
+
+/* 主迴圈 */
+let last = performance.now();
+function loop(now) { const dt = Math.min(0.05, (now - last) / 1000); last = now; frame(dt); requestAnimationFrame(loop); }
+function frame(dt) {
+  const S = cur; if (!S) return;
+  for (const k in S.target) {
+    const v = S.target[k];
+    if (typeof v === 'number' && typeof S.params[k] === 'number') { S.params[k] += (v - S.params[k]) * Math.min(1, dt * 2.6); if (Math.abs(v - S.params[k]) < 1e-4) S.params[k] = v; }
+  }
+  if (S.scene) {
+    S.sc.update(S, dt);
+    for (const g of S.egs) S.ex[g] += (S.exT[g] - S.ex[g]) * Math.min(1, dt * 2.4);
+    for (const n in S.parts) {
+      const p = S.parts[n]; p.vis += (p.visT - p.vis) * Math.min(1, dt * 4); p.hot += (p.hotT - p.hot) * Math.min(1, dt * 5);
+      p.root.position.copy(p.base).addScaledVector(p.ex, S.ex[p.eg] || 0);
+      p.root.visible = (p.alpha ?? 1) > .02 && p.vis > .07;
+      const v = .05 + .95 * p.vis * (p.alpha ?? 1);
+      for (const r of p.mats) {
+        if (r.fill) { r.fill.opacity = r.op * v; if (!r.keepColor) r.fill.color.copy(r.base).lerp(HOT, p.hot * .6); r.fill.depthWrite = !r.noDepth && p.vis > .5 && (p.alpha ?? 1) > .5; }
+        if (r.line) { r.line.opacity = r.lop * v; r.line.color.copy(r.lbase).lerp(HOTE, p.hot); }
+      }
+    }
+    stepTween(dt); if (!tw.active) controls.update();
+    if (sizeView()) { renderer.render(S.scene3, camera); updateLabels(S); }
+    if (S.sc.panel && !pick(S, S.step, 'p', S.param)[0]) {
+      const pc = $('pc'), h = S.sc.panel(S); if (pc.dataset.dyn !== h) { pc.dataset.dyn = h; pc.innerHTML = h; }
+    }
+  }
+  if (S.roEl) for (const [el, f] of S.roEl) el.textContent = f(S);
+  if (S.ui) for (const u of S.ui) u();
+}
+
+fit();
+if (location.search.includes('shot')) stage.classList.add('notr');
+let start = 0, startStep;
+try { const m = location.hash.slice(1).split('-'); const h = parseInt(m[0], 10); if (h >= 1 && h <= SLIDES.length) start = h - 1; if (m[1]) startStep = parseInt(m[1], 10) - 1; } catch (e) { }
+goSlide(start, false, startStep);
+requestAnimationFrame(loop);
+window.__deck = {
+  goSlide, next, prev, get cur() { return cur; }, get i() { return curI; },
+  go(n, st) { return new Promise(r => { goSlide(n, false, st); setTimeout(() => { for (let i = 0; i < 90; i++) frame(1 / 30); LB.forEach(l => l.born = 0); frame(1 / 30); r('ok'); }, 300); }); }
+};
+
+</script>
+</body>
+</html>
