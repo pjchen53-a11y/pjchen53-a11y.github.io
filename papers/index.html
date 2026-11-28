@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>論文互動簡報｜陳鵬仁 Peng-Jen Chen</title>
+<meta name="description" content="陳鵬仁已發表期刊論文的互動網頁簡報：逐步講解、3D 示意模型，可線上瀏覽或下載離線版。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Serif&family=Noto+Sans+TC:wght@400;500;700&family=Noto+Serif+TC:wght@700;900&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#FBFDFB; --ink:#10241C; --deep:#14503A; --green:#1F8A5B; --mint:#4CBE7E;
+    --muted:#6B8579; --text:#40584C; --faint:#9BB3A5; --line:#E2ECE5; --line2:#E7F0EA;
+    --pill-bg:#F1F8F3; --pill-bd:#CFE4D6; --card:#fff;
+    --serif:'Noto Serif TC',serif; --latin:'Instrument Serif',serif;
+  }
+  *{box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  body{margin:0;background:var(--bg);color:var(--ink);font-family:"Noto Sans TC","Microsoft JhengHei",system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+  a{color:var(--green);text-decoration:none}
+  .wrap{max-width:1180px;margin:0 auto;padding:0 32px}
+  header{border-bottom:1px solid var(--line);background:radial-gradient(circle at 85% -20%,rgba(76,190,126,.16),rgba(76,190,126,0) 55%)}
+  header .wrap{padding-top:64px;padding-bottom:48px}
+  .back{font-size:13.5px;letter-spacing:.06em;color:var(--muted)}
+  .back:hover{color:var(--ink)}
+  h1{font-family:var(--serif);font-weight:900;font-size:46px;line-height:1.2;margin:22px 0 10px;letter-spacing:.03em}
+  .lead{font-size:16px;line-height:1.9;color:var(--text);max-width:760px;margin:0}
+  .how{display:flex;flex-wrap:wrap;gap:10px;margin-top:22px}
+  .how span{font-size:12.5px;color:var(--deep);background:var(--pill-bg);border:1px solid var(--pill-bd);padding:5px 12px;border-radius:999px}
+  main .wrap{padding-top:44px;padding-bottom:72px}
+  .grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:28px}
+  .card{background:var(--card);border:1px solid var(--line2);border-radius:6px 6px 22px 6px;overflow:hidden;display:flex;flex-direction:column}
+  .thumb{display:block;aspect-ratio:16/9;background:#EAF4EE;border-bottom:1px solid var(--line2);overflow:hidden}
+  .thumb img{width:100%;height:100%;object-fit:cover;display:block;transition:transform .35s ease}
+  .thumb:hover img{transform:scale(1.025)}
+  .body{padding:22px 24px 24px;display:flex;flex-direction:column;flex:1}
+  .meta{display:flex;align-items:center;gap:10px;font-size:12.5px;color:var(--muted);margin-bottom:12px}
+  .chip{color:var(--green);border:1px solid var(--pill-bd);background:var(--pill-bg);border-radius:999px;padding:2px 10px;letter-spacing:.06em}
+  .chip.sci{color:var(--bg);background:var(--deep);border-color:var(--deep)}
+  .yr{font-family:var(--latin);font-size:16px;color:var(--green)}
+  h2{font-family:var(--serif);font-weight:700;font-size:21px;line-height:1.5;margin:0 0 6px}
+  .en{font-size:13.5px;line-height:1.6;color:var(--muted);margin:0 0 10px}
+  .jr{font-size:14px;color:var(--text);margin:0 0 4px}
+  .jr em{font-family:var(--latin);font-size:17px}
+  .au{font-size:13px;color:var(--muted);line-height:1.7;margin:0 0 18px}
+  .act{margin-top:auto;display:flex;flex-wrap:wrap;gap:10px}
+  .btn{padding:10px 18px;border-radius:999px;font-size:13.5px;letter-spacing:.04em}
+  .btn.solid{background:var(--deep);color:var(--bg)}
+  .btn.ghost{border:1px solid var(--pill-bd);color:var(--deep)}
+  .btn:hover{opacity:.88}
+  footer{border-top:1px solid var(--line);font-size:12.5px;color:var(--faint);letter-spacing:.04em}
+  footer .wrap{padding-top:22px;padding-bottom:28px;line-height:1.9}
+  @media (max-width:860px){.grid{grid-template-columns:1fr} h1{font-size:34px}}
+  @media (max-width:560px){.wrap{padding:0 16px} header .wrap{padding-top:40px;padding-bottom:32px} .body{padding:18px 16px 20px} h2{font-size:19px}}
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <a class="back" href="../">← 回個人網站</a>
+    <h1>論文互動簡報</h1>
+    <p class="lead">已發表期刊論文的網頁版簡報，逐步講解研究問題、方法與結果，並以 3D 示意模型呈現結構與流程。所有數據取自已發表的原文。此頁收錄開放取用（Open Access）論文。</p>
+    <div class="how"><span>點擊／→ 下一步</span><span>← 上一步</span><span>↑ ↓ 換頁</span><span>F 全螢幕</span><span>拖曳旋轉 3D</span></div>
+  </div>
+</header>
+<main>
+  <div class="wrap">
+    <div class="grid">
+    <article class="card">
+      <a class="thumb" href="AEM流場最佳化_ESE2025簡報/AEM流場最佳化_ESE2025.html" aria-label="開啟互動簡報：高效能陰離子交換膜（AEM）電解槽之 CFD 流場最佳化"><img src="_thumbs/ese2025.jpg" alt="" width="800" height="450"></a>
+      <div class="body">
+        <div class="meta"><span class="chip sci">SCIE</span><span class="yr">2025</span><span class="pg">22 頁</span></div>
+        <h2>高效能陰離子交換膜（AEM）電解槽之 CFD 流場最佳化</h2>
+        <p class="en">CFD-Based Flow Field Optimization for High-Performance Anion Exchange Membrane Electrolyzers</p>
+        <p class="jr"><em>Energy Science &amp; Engineering</em>　Vol. 13(9), 4330–4347</p>
+        <p class="au">Peng-Jen Chen（第一兼通訊）、Chih-Chia Lin、Feng-Chia Hsu、Ching-Ying Huang、Yi-Wei Wu</p>
+        <div class="act">
+          <a class="btn solid" href="AEM流場最佳化_ESE2025簡報/AEM流場最佳化_ESE2025.html">開啟互動簡報</a>
+          <a class="btn ghost" href="AEM流場最佳化_ESE2025簡報/AEM流場最佳化_ESE2025_offline.html" download>下載離線版（3.1 MB）</a>
+        </div>
+      </div>
+    </article>
+    <article class="card">
+      <a class="thumb" href="清水地熱電廠分析_ER2024簡報/清水地熱電廠分析_ER2024.html" aria-label="開啟互動簡報：清水地熱田各型地熱電廠性能與經濟分析"><img src="_thumbs/er2024.jpg" alt="" width="800" height="450"></a>
+      <div class="body">
+        <div class="meta"><span class="chip sci">SCIE</span><span class="yr">2024</span><span class="pg">22 頁</span></div>
+        <h2>清水地熱田各型地熱電廠性能與經濟分析</h2>
+        <p class="en">Performance and economic analysis of various geothermal power plant systems: Case study for the Chingshui geothermal field in Taiwan</p>
+        <p class="jr"><em>Energy Reports</em>　Vol. 12, 4539–4554</p>
+        <p class="au">Peng-Jen Chen（第一）、Tzu-Chuan Yeh、Jui-Ching Hsieh（通訊）、Bo-Heng Lee</p>
+        <div class="act">
+          <a class="btn solid" href="清水地熱電廠分析_ER2024簡報/清水地熱電廠分析_ER2024.html">開啟互動簡報</a>
+          <a class="btn ghost" href="清水地熱電廠分析_ER2024簡報/清水地熱電廠分析_ER2024_offline.html" download>下載離線版（4.2 MB）</a>
+        </div>
+      </div>
+    </article>
+    <article class="card">
+      <a class="thumb" href="風機維修RAG檢索遷移_SciRep2026簡報/風機維修RAG檢索遷移_SciRep2026.html" aria-label="開啟互動簡報：風機維修 RAG 系統之非對稱跨來源檢索遷移"><img src="_thumbs/scirep2026.jpg" alt="" width="800" height="450"></a>
+      <div class="body">
+        <div class="meta"><span class="chip sci">SCIE</span><span class="yr">2026</span><span class="pg">22 頁</span></div>
+        <h2>風機維修 RAG 系統之非對稱跨來源檢索遷移</h2>
+        <p class="en">Asymmetric cross-source retrieval transfer reveals the role of corpus semantic richness in industrial RAG systems for wind-turbine maintenance</p>
+        <p class="jr"><em>Scientific Reports</em>　Vol. 16, 28939</p>
+        <p class="au">Jui-Hung Liu（通訊）、Peng-Jen Chen、Jr-Rung Chen</p>
+        <div class="act">
+          <a class="btn solid" href="風機維修RAG檢索遷移_SciRep2026簡報/風機維修RAG檢索遷移_SciRep2026.html">開啟互動簡報</a>
+          <a class="btn ghost" href="風機維修RAG檢索遷移_SciRep2026簡報/風機維修RAG檢索遷移_SciRep2026_offline.html" download>下載離線版（2.7 MB）</a>
+        </div>
+      </div>
+    </article>
+    </div>
+  </div>
+</main>
+<footer><div class="wrap">陳鵬仁　Peng-Jen Chen, Ph.D.　·　國立勤益科技大學 智慧自動化工程系<br>3D 模型均為示意，尺寸未必依比例；離線版為單一 HTML 檔，下載後可直接以瀏覽器開啟、不需網路。</div></footer>
+</body>
+</html>

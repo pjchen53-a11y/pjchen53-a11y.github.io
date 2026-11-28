@@ -1,0 +1,1684 @@
+<!DOCTYPE html>
+<!--
+  互動簡報範本（1600×900 舞台，自動縮放）
+  ─ 要改的地方都在 <script type="module"> 裡「全域設定」與「簡報內容（DECK）」兩段，其餘是引擎，不用動。
+  ─ 編輯時：Three.js 從 CDN 載入，需要網路；用瀏覽器直接開這個檔就能預覽。
+  ─ 正式場合：執行 python build_offline.py 本檔.html，產生可離線、可雙擊開啟的單一檔。
+  ─ 完整說明見範本資料夾「使用說明.md」。
+-->
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>風機維修 RAG 系統之非對稱跨來源檢索遷移｜Scientific Reports 2026</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#eef3ee; --ink:#1c2a33; --muted:#5f707a; --line:#c3cfca; --blue:#2d5f8f; --blue2:#86aacb;
+  --accent:#e07b24; --acc2:#fdecdc; --green:#2f7d4a; --red:#b8321a; --panel:rgba(255,255,255,.86);
+  --mono:"JetBrains Mono",Consolas,monospace;
+  --ez:cubic-bezier(.65,0,.35,1);
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;background:#101416;overflow:hidden;font-family:"Noto Sans TC","Microsoft JhengHei","PingFang TC",sans-serif;color:var(--ink)}
+#stage{position:absolute;left:50%;top:50%;width:1600px;height:900px;background:radial-gradient(ellipse at 70% 40%,#f7faf6 0%,var(--bg) 70%);overflow:hidden;transform-origin:center center;user-select:none}
+
+/* ---------- 版面方框 ---------- */
+.box{position:absolute;background:var(--panel);border:1.5px solid #b9c8c2;border-radius:12px;overflow:hidden;
+  transition:left .8s var(--ez),top .8s var(--ez),width .8s var(--ez),height .8s var(--ez),opacity .45s,border-color .45s,background .45s;
+  box-shadow:0 6px 22px rgba(30,50,60,.06)}
+#hdr{left:40px;top:24px;width:860px;height:112px;padding:16px 28px 0 30px;border-left:6px solid var(--accent)}
+#kick{font-size:15px;letter-spacing:.16em;color:#5c7f9e;font-weight:500;white-space:nowrap}
+#ttl{margin-top:6px;font-size:36px;font-weight:900;line-height:1.2;white-space:nowrap}
+#pgb{position:absolute;right:18px;top:14px;font-family:var(--mono);font-size:13px;color:#7d8f9b;border:1px solid #c6d1cc;border-radius:4px;padding:2px 8px;background:#fff}
+#content{left:40px;top:152px;width:860px;height:600px;padding:26px 34px}
+#model{left:920px;top:24px;width:640px;height:544px;background:radial-gradient(ellipse at 50% 45%,#ffffff 0%,#f2f6f3 80%)}
+#mview{position:absolute;inset:0}
+#gl{position:absolute;left:0;top:0;width:100%;height:100%;display:block}
+#lbl{position:absolute;inset:0;pointer-events:none}
+#lbl svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+#mtag{position:absolute;left:14px;top:10px;font-size:12.5px;color:#7d8f9b;pointer-events:none;letter-spacing:.04em}
+#mtag b{color:var(--accent);font-weight:700;margin-right:6px}
+#param{left:920px;top:584px;width:640px;height:168px;padding:14px 20px}
+#say{position:absolute;left:40px;right:40px;top:768px;height:56px;display:flex;align-items:center;gap:14px;z-index:6;pointer-events:none}
+#say .no{font-family:var(--mono);font-size:14px;color:#fff;background:var(--accent);border-radius:20px;padding:5px 12px;white-space:nowrap}
+#say .tx{flex:1;font-size:21px;line-height:1.4;color:#22323c;background:rgba(255,255,255,.92);border:1px solid var(--line);border-left:5px solid var(--accent);border-radius:8px;padding:9px 16px;box-shadow:0 4px 14px rgba(30,50,60,.06);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;transition:opacity .25s}
+#dots{display:flex;gap:6px;flex-wrap:nowrap}
+#dots b{width:10px;height:10px;border-radius:50%;background:#c6d1cc}
+#dots b.on{background:var(--accent)} #dots b.done{background:#e9b48a}
+
+/* ---------- 版面模式 ---------- */
+#stage.L-wide #hdr{width:540px}
+#stage.L-wide #ttl{font-size:30px;margin-top:10px}
+#stage.L-wide #content{width:540px}
+#stage.L-wide #model{left:600px;width:960px}
+#stage.L-wide #param{left:600px;width:960px}
+#stage.L-flat #hdr{width:1520px}
+#stage.L-flat #content{width:1520px}
+#stage.L-flat #model{left:1640px;opacity:0}
+#stage.L-flat #param{left:1640px;opacity:0}
+#stage.L-cover #hdr{opacity:0;top:-140px}
+#stage.L-cover #content{top:40px;height:712px;width:800px;background:transparent;border-color:transparent;box-shadow:none;padding:60px 30px 0 40px}
+#stage.L-cover #model{left:780px;top:40px;width:800px;height:712px;background:transparent;border-color:transparent;box-shadow:none}
+#stage.L-cover #param{top:930px;opacity:0}
+
+/* ---------- 內容排版 ---------- */
+.ci{height:100%;display:flex;flex-direction:column;gap:16px;font-size:25px;line-height:1.55;animation:fin .45s ease both}
+@keyframes fin{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+[data-s]{opacity:0;transform:translateY(10px);transition:opacity .45s,transform .45s,background .35s,border-color .35s,filter .35s}
+[data-s].vis{opacity:1;transform:none}
+.dim{opacity:.32!important;filter:saturate(.4)}
+.pt{border-left:4px solid var(--blue2);padding:4px 0 4px 16px;transition:border-color .35s,background .35s}
+.pt b{display:block;font-size:26px;font-weight:700;color:var(--blue);line-height:1.35}
+.pt span{display:block;font-size:22px;color:#3b4a53;line-height:1.5}
+.pt.on,.on>.pt{border-left-color:var(--accent);background:linear-gradient(90deg,var(--acc2),rgba(253,236,220,0))}
+.pt.on b{color:#a84e0e}
+.lead{font-size:27px;font-weight:700;line-height:1.45}
+.lead em{font-style:normal;color:var(--accent)}
+.eq{font-family:"Cambria Math","Times New Roman",serif;font-size:29px;text-align:center;background:#f4f8f5;border:1px solid #cfdcd5;border-radius:10px;padding:12px 16px;color:#1d3446}
+.eq small{display:block;font-family:"Noto Sans TC",sans-serif;font-size:17px;color:var(--muted);margin-top:4px}
+.note{font-size:18px;color:var(--muted);line-height:1.55}
+.note b{color:var(--red)}
+.warn{font-size:20px;color:#7a3a10;background:#fff4ea;border:1px solid #f0c7a3;border-radius:8px;padding:10px 14px;line-height:1.5}
+.big{white-space:nowrap;font-family:var(--mono);font-weight:700;color:var(--accent);line-height:1}
+.mono{font-family:var(--mono)}
+.row{display:flex;gap:22px;align-items:stretch}
+.col{display:flex;flex-direction:column;gap:14px;flex:1;min-width:0}
+.grow{flex:1;min-height:0}
+.fig{display:flex;flex-direction:column;gap:6px;min-height:0;min-width:0}
+.fig .im{flex:1;min-height:0;background:#fff;border:1px solid #d3ddd8;border-radius:8px;display:flex;align-items:center;justify-content:center;overflow:hidden}
+.fig img{max-width:100%;max-height:100%;object-fit:contain;display:block}
+.fig .cap{font-size:17px;color:var(--muted);line-height:1.4}
+.fig .cap b{color:var(--ink)}
+.chip{display:inline-block;font-size:17px;border:1px solid #b9c6c1;border-radius:20px;padding:1px 12px;margin-right:6px;background:#fff;color:#3b4a53;vertical-align:middle}
+.chip.a{border-color:var(--accent);color:#a84e0e;background:var(--acc2)}
+
+/* 卡片 */
+.cards{display:grid;gap:16px}
+.card{background:#fff;border:1.5px solid #cbd7d1;border-radius:12px;padding:16px 18px;display:flex;flex-direction:column;gap:6px;transition:border-color .35s,box-shadow .35s,background .35s}
+.card .n{font-family:var(--mono);font-size:15px;color:var(--accent);font-weight:700;letter-spacing:.08em}
+.card b{font-size:25px;color:var(--ink);line-height:1.3}
+.card span{font-size:20px;color:#4c5b64;line-height:1.5}
+.card.on{border-color:var(--accent);box-shadow:0 0 0 4px rgba(224,123,36,.15);background:#fffaf5}
+
+/* 表格 */
+.tb{width:100%;border-collapse:collapse;font-size:21px;background:#fff;border-radius:10px;overflow:hidden}
+.tb th,.tb td{padding:9px 12px;border-bottom:1px solid #dbe4df;text-align:center;transition:background .35s,color .35s}
+.tb.tight td{padding:6px 12px}
+.tb th{font-size:16px;color:var(--muted);font-weight:700;background:#f2f6f3;line-height:1.35}
+.tb td:first-child,.tb th:first-child{text-align:left}
+.tb td.n{font-family:var(--mono)}
+.tb .hc{background:#fff1e4;color:#9a4a0c;font-weight:700}
+.tb tr.hr td{background:#fff6ec}
+.tb td.best{color:var(--accent);font-weight:800}
+
+/* 長條 */
+.bars{display:flex;flex-direction:column;gap:10px}
+.bar{display:grid;grid-template-columns:150px 1fr 96px;align-items:center;gap:12px;font-size:20px}
+.bar i{display:block;height:24px;border-radius:5px;background:var(--blue2);width:0;transition:width 1s var(--ez)}
+.bar.on i{background:var(--accent)}
+.bar .v{font-family:var(--mono);font-size:19px;text-align:right}
+
+/* 封面 */
+.cv-k{font-size:16px;letter-spacing:.2em;color:#5c7f9e;font-weight:500}
+.cv h1{font-size:56px;font-weight:900;line-height:1.22;margin-top:20px}
+.cv h1 em{font-style:normal;color:var(--accent)}
+.cv .s{font-size:24px;color:#4c5b64;margin-top:22px;line-height:1.6}
+.cv .a{font-size:20px;color:#3b4a53;margin-top:30px;line-height:1.7}
+.howto{margin-top:34px;display:flex;flex-wrap:wrap;gap:10px}
+.howto span{font-size:15px;color:#4c5b64;border:1px solid var(--line);background:rgba(255,255,255,.8);border-radius:6px;padding:6px 11px}
+.howto b{color:var(--accent);margin-right:6px}
+
+/* ---------- 參數面板 ---------- */
+#param{display:flex;flex-direction:column;gap:8px}
+#ro{display:flex;gap:10px}
+#ro:empty{display:none}
+#ro .r{flex:1;min-width:0;border-right:1px solid #e0e7e3;padding-right:8px}
+#ro .r:last-child{border-right:0}
+#ro .l{font-size:13px;color:var(--muted);letter-spacing:.03em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#ro .v{font-family:var(--mono);font-size:23px;font-weight:600;color:#22323c;line-height:1.2;white-space:nowrap}
+#ro .v small{font-size:13px;color:var(--muted);margin-left:3px;font-weight:400}
+#ro .r.hi .v{color:var(--accent)}
+#pc{font-size:17.5px;line-height:1.55;color:#33434c;flex:1;min-height:0}
+#pc b{color:var(--blue)}
+#pc .lg{display:flex;flex-wrap:wrap;gap:4px 16px}
+#pc .lg span{display:flex;align-items:center;gap:8px}
+#pc .lg i{display:inline-block;width:22px;height:10px;border-radius:3px}
+.cbar{height:14px;border-radius:3px;background:linear-gradient(90deg,#00008f,#0000ff,#00ffff,#7fff7f,#ffff00,#ff7f00,#ff0000,#7f0000)}
+.cbt{display:flex;justify-content:space-between;font-family:var(--mono);font-size:12.5px;color:var(--muted)}
+.rbars{display:flex;align-items:flex-end;gap:8px;height:58px}
+.rbars div{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;font-family:var(--mono);font-size:12px;color:var(--muted)}
+.rbars i{display:block;width:100%;background:var(--blue2);border-radius:3px 3px 0 0}
+.rbars div.on i{background:var(--accent)}
+#mbtn{position:absolute;right:12px;top:8px;z-index:3}
+#mbtn button{font:inherit;font-size:12.5px;border:1px solid #b9c6c1;background:rgba(255,255,255,.9);color:#2b3a43;border-radius:6px;padding:3px 9px;cursor:pointer}
+#mbtn button:hover{border-color:var(--accent)}
+#ctrl{position:absolute;right:14px;bottom:12px;display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;max-width:620px}
+#ctrl button{font:inherit;font-size:13px;border:1px solid #b9c6c1;background:#f7faf8;color:#2b3a43;border-radius:6px;padding:4px 10px;cursor:pointer}
+#ctrl button:hover{border-color:var(--accent)}
+#ctrl button.on{background:var(--accent);border-color:var(--accent);color:#fff}
+
+/* ---------- 標籤 ---------- */
+.tag{position:absolute;background:rgba(255,255,255,.95);border:1px solid #98aab6;border-radius:3px;padding:3px 8px;font-size:14.5px;line-height:1.35;color:#1f2d36;white-space:nowrap;transition:opacity .35s;box-shadow:0 2px 8px rgba(30,50,60,.08)}
+.tag small{display:block;font-size:12px;color:#5b6c77}
+.tag.hot{border-color:var(--accent);color:#9a4a0c}
+
+/* ---------- 進度路線 ---------- */
+#route{position:absolute;left:0;right:0;top:834px;height:66px;z-index:4;pointer-events:none}
+#route .ln{position:absolute;left:80px;right:80px;top:30px;height:2px;background:#bccbd6}
+#route .prog{position:absolute;left:80px;top:30px;height:2px;background:var(--accent);transition:width .6s}
+#route .st{position:absolute;top:24px;transform:translateX(-50%);text-align:center}
+#route .st b{display:block;width:13px;height:13px;border-radius:50%;background:#fff;border:2px solid #8fa6b8;margin:0 auto}
+#route .st span{position:absolute;left:50%;top:18px;transform:translateX(-50%);white-space:nowrap;font-size:13px;color:#7d8f9b}
+#route .st.past b{background:#e9b48a;border-color:#e9b48a}
+#route .st.cur b{background:var(--accent);border-color:var(--accent);box-shadow:0 0 0 5px rgba(224,123,36,.18)}
+#route .st.cur span{color:var(--accent);font-weight:700;font-size:14px}
+
+#tools{position:absolute;right:20px;top:848px;z-index:7;display:flex;gap:6px}
+#tools button{border:1px solid #b9c6c1;background:rgba(255,255,255,.9);border-radius:6px;width:32px;height:28px;cursor:pointer;font-size:15px;color:#33434c}
+#tools button:hover{border-color:var(--accent)}
+#fade{position:absolute;inset:0;background:var(--bg);opacity:0;pointer-events:none;z-index:20;transition:opacity .22s}
+#err{position:absolute;inset:0;display:none;align-items:center;justify-content:center;z-index:30;background:var(--bg);font-size:22px;color:#7a2f12;text-align:center;line-height:1.8}
+#pc .ci{font-size:inherit;line-height:inherit;gap:6px;animation:none}
+.tb td.on{background:#fff1e4;color:#9a4a0c;font-weight:800}
+.tb tr.on td{background:#fff6ec}
+#stage.notr .box,#stage.notr [data-s],#stage.notr .bar i{transition:none!important}
+#stage.notr .ci{animation:none!important}
+
+.refs{list-style:none;display:flex;flex-direction:column;gap:14px}
+.refs li{display:grid;grid-template-columns:62px 1fr;gap:8px;font-size:21px;line-height:1.5;color:#33434c}
+.refs li b{font-family:var(--mono);color:var(--accent);font-size:20px}
+.refs li i{color:var(--blue)}
+.card.pain{border-color:#e6a98a}.card.pain .n{color:#b8321a}.card.pain.on{border-color:#b8321a;box-shadow:0 0 0 4px rgba(184,50,26,.14);background:#fff6f2}
+@keyframes kwpop{0%{font-size:1em}45%{font-size:2em}100%{font-size:1.5em}}
+.kw{font-style:normal;font-weight:900;font-size:1em;line-height:1.1;color:#d0281a}
+.vis .kw{animation:kwpop .9s cubic-bezier(.3,1.4,.5,1) .15s forwards}
+.pt.pain b{color:#b8321a}.pt.pain.on{border-left-color:#b8321a;background:linear-gradient(90deg,#fdebe6,rgba(253,235,230,0))}
+.flowband{position:absolute;left:0;right:0;top:168px;height:210px;pointer-events:none}
+.flowband svg{width:100%;height:100%;overflow:visible;display:block}
+.fb-track{fill:none;stroke:var(--line);stroke-width:12;stroke-linecap:round;opacity:.55}
+.fb-flow{fill:none;stroke:var(--accent);stroke-width:4;stroke-linecap:round;stroke-dasharray:3 22;opacity:.7;animation:fbdash .3s linear infinite}
+@keyframes fbdash{to{stroke-dashoffset:-125}}
+.fb-dot{fill:var(--accent)}
+.fb-arrow{fill:var(--accent);opacity:.85}
+.fb-node{fill:var(--bg);stroke:var(--accent);stroke-width:3}
+.fb-num{fill:var(--accent);font-family:var(--mono);font-size:17px;font-weight:700}
+.fb-pill{fill:var(--bg);stroke:var(--accent);stroke-width:1.5}
+.fb-lbl{fill:var(--ink);font-size:19px;font-weight:700;font-family:"Noto Sans TC","Microsoft JhengHei",sans-serif}
+.pm{font-style:normal;font-family:var(--mono);font-weight:800;font-size:1.08em;color:var(--accent);background:var(--acc2);border-radius:5px;padding:0 6px;margin:0 1px;white-space:nowrap}
+#mtag{font-size:15px;top:12px;left:16px;z-index:3}#mtag b{margin-right:0}
+.ured{display:block;margin-top:4px;color:#c0392b;font-size:25px}
+#route .st{top:20px}#route .st b{width:21px;height:21px;line-height:17px;font-size:11.5px;font-weight:700;font-family:var(--mono);color:#6b7f8d}#route .st span{top:25px}#route .st.past b{color:#7a3d12}#route .st.cur b{color:#fff}
+#chap{position:absolute;inset:0;z-index:30;display:none;pointer-events:none}
+#chap .bg{position:absolute;inset:0;background:var(--bg);opacity:0;transition:opacity .45s}
+#chap .ck{position:absolute;left:0;right:0;top:322px;text-align:center;font-family:var(--mono);font-size:26px;letter-spacing:.35em;color:var(--accent);opacity:0;transition:opacity .35s}
+#chap .cl{position:absolute;left:640px;width:320px;top:560px;height:4px;border-radius:2px;background:var(--accent);transform:scaleX(0);transition:transform .7s cubic-bezier(.2,.8,.2,1),opacity .3s}
+#chap .cn{position:absolute;left:800px;top:450px;font-size:112px;font-weight:900;letter-spacing:.04em;color:var(--ink);white-space:nowrap;opacity:0;transform:translate(-50%,-50%) scale(1.06);transition:transform .45s ease-out,opacity .45s}
+#chap.in .bg{opacity:1}#chap.in .ck{opacity:1}#chap.in .cl{transform:scaleX(1)}#chap.in .cn{opacity:1;transform:translate(-50%,-50%) scale(1)}
+#chap.fly .bg{opacity:0;transition:opacity .6s}#chap.fly .ck,#chap.fly .cl{opacity:0}
+#chap.fly .cn{transition:transform .75s cubic-bezier(.65,0,.25,1),color .75s,font-weight .75s}
+#route .st.wait span{visibility:hidden}
+.fold{display:flex;flex-direction:column;gap:inherit;max-height:420px;overflow:hidden;transition:max-height .6s cubic-bezier(.4,0,.2,1),opacity .4s,margin .6s}
+.fold.gone{max-height:0;opacity:0;margin-bottom:-18px}
+.cmp .fig .cap{font-size:16px}
+.h2c{display:flex;flex-direction:column;gap:10px}
+.h2c div{display:grid;grid-template-columns:104px 1fr;align-items:center;gap:14px;font-size:22px;line-height:1.4;color:var(--muted)}
+.h2c i{font-style:normal;text-align:center;font-weight:700;font-size:21px;color:#fff;border-radius:6px;padding:4px 0}
+.h2c i.g{background:#7d8790}.h2c i.b{background:#2f6aa3}.h2c i.gr{background:#2f8f55}
+.h2c div.gr{color:var(--ink);font-weight:700}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:22px}
+.stats div{display:flex;flex-direction:column;gap:10px;font-size:18px;line-height:1.35;color:var(--muted)}
+.stats .big{font-size:42px}
+.h2t{font-size:21px}.h2t th{font-size:17px}.h2t td{padding:11px 12px}
+.tb th.on{background:#fff1e4;color:#9a4a0c}
+</style>
+<script type="importmap">
+{"imports": {"three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js", "three/addons/controls/OrbitControls.js": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/controls/OrbitControls.js"}}
+</script>
+</head>
+<body>
+<div id="stage" class="L-flat">
+  <div id="hdr" class="box"><div id="kick"></div><div id="ttl"></div><div id="pgb"></div></div>
+  <div id="content" class="box"></div>
+  <div id="model" class="box"><div id="mview"><canvas id="gl"></canvas><div id="lbl"><svg id="lsvg"></svg></div></div><div id="mtag"></div><div id="mbtn" class="ui"></div></div>
+  <div id="param" class="box"><div id="ro"></div><div id="pc"></div><div id="ctrl" class="ui"></div></div>
+  <div id="say"><span class="no" id="sayno"></span><span class="tx" id="saytx"></span><span id="dots"></span></div>
+  <div id="route"></div>
+  <div id="tools" class="ui"><button id="bPrev" title="上一步">‹</button><button id="bNext" title="下一步">›</button><button id="bFs" title="全螢幕 (F)">⛶</button></div>
+  <div id="fade"></div>
+  <div id="err"></div>
+</div>
+<script>
+window.addEventListener('error',function(ev){var e=document.getElementById('err');if(e){e.style.display='flex';e.innerHTML='程式錯誤：'+(ev.message||'')+'<br>行 '+(ev.lineno||'');}});
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+/* ================= 基本設定 ================= */
+const W = 1600, H = 900, D = Math.PI / 180, TAU = Math.PI * 2;
+const $ = id => document.getElementById(id);
+const stage = $('stage'), glc = $('gl'), mview = $('mview');
+const C = {
+  plate: '#e4ebe6', plate2: '#d6e0e6', steel: '#c8d1d8', dark: '#5a6772', edge: '#2d5f8f', blue: '#2d5f8f', blue2: '#86aacb',
+  accent: '#e07b24', chan: '#36536a', sponge: '#a7b1b8', mem: '#e6b84d', cat: '#3a3f44', ion: '#8e5bd6', green: '#2f9e6a', gray: '#b8c4cc', red: '#d0453a'
+};
+const HOT = new THREE.Color('#f0a35e'), HOTE = new THREE.Color('#c25a10');
+
+const renderer = new THREE.WebGLRenderer({ canvas: glc, antialias: true, alpha: true });
+renderer.setClearColor(0x000000, 0);
+const camera = new THREE.PerspectiveCamera(36, 1, 0.1, 800);
+camera.up.set(0, 0, 1); camera.position.set(10, -20, 12);
+const controls = new OrbitControls(camera, glc);
+controls.enableDamping = true; controls.dampingFactor = 0.08; controls.rotateSpeed = 0.7; controls.autoRotateSpeed = 0.9;
+
+let K = 1, PR = 1, VW = 0, VH = 0, VPR = 0;
+function fit() {
+  K = Math.min(innerWidth / W, innerHeight / H);
+  stage.style.transform = `translate(-50%,-50%) scale(${K})`;
+  PR = Math.min(2.5, (devicePixelRatio || 1) * K);
+}
+addEventListener('resize', fit);
+function sizeView() {
+  const w = mview.clientWidth, h = mview.clientHeight;
+  if (!w || !h) return false;
+  if (w !== VW || h !== VH || PR !== VPR) {
+    VW = w; VH = h; VPR = PR;
+    renderer.setPixelRatio(PR); renderer.setSize(w, h, false);
+    camera.aspect = w / h; camera.updateProjectionMatrix();
+  }
+  return true;
+}
+
+/* ================= 小工具 ================= */
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const smooth = t => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); };
+const ease = t => t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+const lerp = (a, b, t) => a + (b - a) * t;
+const fmt = (v, d = 2) => (Math.abs(v) < 1e-12 ? 0 : v).toFixed(d);
+const V3 = a => new THREE.Vector3(...a);
+function rng(seed) { let s = (seed >>> 0) || 1; return () => { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 4294967296; }; }
+
+function circleShape(r) { const s = new THREE.Shape(); s.absarc(0, 0, r, 0, TAU, false); return s; }
+function circlePath(x, y, r) { const p = new THREE.Path(); p.absarc(x, y, r, 0, TAU, true); return p; }
+function extrude(shape, w, seg = 48) { const g = new THREE.ExtrudeGeometry(shape, { depth: w, bevelEnabled: false, curveSegments: seg }); g.translate(0, 0, -w / 2); return g; }
+function cylZ(r, len, seg = 48, open = false) { return new THREE.CylinderGeometry(r, r, len, seg, 1, open).rotateX(Math.PI / 2); }
+function cylX(r, len, seg = 24) { return new THREE.CylinderGeometry(r, r, len, seg).rotateZ(Math.PI / 2); }
+
+/* ================= 零件系統（聚焦 / 高亮 / 爆炸） ================= */
+function part(S, name, { pos = [0, 0, 0], ex = [0, 0, 0], eg = 'main' } = {}) {
+  const root = new THREE.Group(), spin = new THREE.Group(); root.add(spin); root.position.set(...pos); S.world.add(root);
+  const p = { name, root, spin, base: V3(pos), ex: V3(ex), eg, mats: [], vis: 1, visT: 1, hot: 0, hotT: 0 };
+  S.parts[name] = p; if (!S.egs.includes(eg)) S.egs.push(eg); return p;
+}
+function addMesh(p, geo, color, o = {}) {
+  const fill = new THREE.MeshStandardMaterial({
+    color, transparent: true, opacity: o.op ?? 0.95, metalness: o.metal ?? 0.12, roughness: o.rough ?? 0.55,
+    side: o.side ?? THREE.FrontSide, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1, map: o.map || null,
+    emissive: o.emissive || '#000000'
+  });
+  const mesh = new THREE.Mesh(geo, fill);
+  if (o.pos) mesh.position.set(...o.pos); if (o.z !== undefined) mesh.position.z = o.z;
+  if (o.rz) mesh.rotation.z = o.rz;
+  (o.parent || p.spin).add(mesh);
+  const rec = { fill, base: new THREE.Color(color), op: fill.opacity, noDepth: !!o.noDepth };
+  if (o.noDepth) { fill.depthWrite = false; mesh.renderOrder = 2; }
+  if (o.edges !== false) {
+    const lg = new THREE.EdgesGeometry(geo, o.ang ?? 30);
+    const lm = new THREE.LineBasicMaterial({ color: o.edge || C.edge, transparent: true, opacity: o.eop ?? 0.7 });
+    mesh.add(new THREE.LineSegments(lg, lm));
+    rec.line = lm; rec.lbase = new THREE.Color(o.edge || C.edge); rec.lop = lm.opacity;
+  }
+  if (!o.free) p.mats.push(rec);
+  mesh.userData.rec = rec; return mesh;
+}
+function addObj(p, obj, mat, color, op = 1, parent) {
+  (parent || p.spin).add(obj);
+  const rec = mat.isLineBasicMaterial || mat.isLineDashedMaterial ? { line: mat, lbase: new THREE.Color(color), lop: op } : { fill: mat, base: new THREE.Color(color), op };
+  p.mats.push(rec); return obj;
+}
+function clearPart(p) {
+  for (const ch of [...p.spin.children]) { p.spin.remove(ch); ch.traverse(o => { o.geometry && o.geometry.dispose(); o.material && o.material.dispose && o.material.dispose(); }); }
+  p.mats = [];
+}
+function dashCircle(p, r, z, color, dash = .22) {
+  const pts = []; for (let i = 0; i <= 160; i++) { const a = i / 160 * TAU; pts.push(new THREE.Vector3(r * Math.cos(a), r * Math.sin(a), z)); }
+  const g = new THREE.BufferGeometry().setFromPoints(pts);
+  const m = new THREE.LineDashedMaterial({ color, dashSize: dash, gapSize: dash * .8, transparent: true });
+  const l = new THREE.Line(g, m); l.computeLineDistances(); return addObj(p, l, m, color, 1);
+}
+function arrow(p, from, dir, len, color, r = .09) {
+  const d = V3(dir).normalize(), g = new THREE.Group(); p.spin.add(g);
+  const sh = cylZ(r, len * .74, 16).rotateX(-Math.PI / 2); // 沿 +y
+  const cn = new THREE.ConeGeometry(r * 2.4, len * .26, 20);
+  const m1 = addMesh(p, sh, color, { edges: false, parent: g, op: 1 }); m1.position.y = len * .37;
+  const m2 = addMesh(p, cn, color, { edges: false, parent: g, op: 1 }); m2.position.y = len * .87;
+  g.position.set(...from); g.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d);
+  return g;
+}
+const match = (n, list) => list.some(f => f.endsWith('*') ? n.startsWith(f.slice(0, -1)) : n === f);
+function canvasTex(w, h, fn) {
+  const c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d'); fn(x, w, h);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
+}
+function jet(t) { t = clamp(t, 0, 1); return [clamp(1.5 - Math.abs(4 * t - 3), 0, 1), clamp(1.5 - Math.abs(4 * t - 2), 0, 1), clamp(1.5 - Math.abs(4 * t - 1), 0, 1)]; }
+
+//@@CONFIG_START（以下到 LIB_START：圖片與全域設定）
+/* 內容檔：Liu, Chen & Chen, Scientific Reports 16, 28939 (2026)
+   Asymmetric cross-source retrieval transfer reveals the role of corpus semantic richness
+   in industrial RAG systems for wind-turbine maintenance. doi:10.1038/s41598-026-59616-2
+   用法：python make_deck.py deck_template.html content.js 風機維修RAG檢索遷移_SciRep2026.html --title "..."
+   圖片放在輸出檔旁的 img/（fig1–fig6，取自論文 PDF 內嵌原圖）。 */
+
+/* =====================================================================
+   圖片（論文 Fig. 1–6）
+   ===================================================================== */
+const IMG = {"fig1": "img/fig1_rag_architecture.png", "fig2": "img/fig2_factorial_design.png", "fig3": "img/fig3_overall_mrr.png", "fig4": "img/fig4_category_radar.png", "fig5": "img/fig5_category_change.png", "fig6": "img/fig6_testD_mixing.png"};
+
+//@@LIB_START（以下到 DECK_START：場景與工具，通常不用改）
+const spongeTex = () => canvasTex(512, 512, (x, w, h) => {
+  x.fillStyle = '#c3ccd2'; x.fillRect(0, 0, w, h); const r = rng(5);
+  for (let i = 0; i < 2600; i++) { x.fillStyle = r() < .5 ? 'rgba(90,103,114,.55)' : 'rgba(255,255,255,.7)'; x.beginPath(); x.arc(r() * w, r() * h, .6 + r() * 2.2, 0, TAU); x.fill(); }
+});
+
+const mlpParams = L => L.slice(1).reduce((a, b, i) => a + L[i] * b + b, 0);
+const legend = (layers, extra = []) => `<div class="lg">${[...new Map(layers.map(l => [l.label, l])).values()].map(l => `<span><i style="background:${l.type === 'porous' ? '#c3ccd2' : (l.color || C.plate2)}"></i>${l.label}</span>`).join('')}${extra.map(([c, t]) => `<span><i style="background:${c}"></i>${t}</span>`).join('')}</div>`;
+
+const SCENES = {};
+
+/* =====================================================================
+   場景 stack：多層堆疊結構（可爆炸拆解、聚焦、粒子流）
+   sopt：{ layers, ptc, gap }
+   ===================================================================== */
+SCENES.stack = (o) => {
+  const LAY = o.layers || (typeof DEF_LAYERS !== 'undefined' ? DEF_LAYERS : []), R = 8, mid = (LAY.length - 1) / 2, PT = o.ptc === undefined ? null : o.ptc;
+  const labels = {};
+  LAY.forEach((l, i) => {
+    const sq = l.type === 'plate' || l.type === 'film', c = sq ? 9.2 : R * .72, right = i % 2 === 0;
+    labels[l.id] = { p: l.id, at: [right ? c : -c, -c, 0], t: l.label || l.id, s: l.sub, dx: right ? 60 : -60, dy: ((i % 3) - 1) * 24, hot: !!l.hot };
+  });
+  if (PT && PT.label) labels.ptc = { p: 'ptc', at: [0, 0, 0], t: PT.label, dx: 150, dy: -40 };
+  return {
+    params: { ptc: 0 },
+    camScale: 1,
+    build(S) {
+      const tot = LAY.reduce((a, l) => a + l.th, 0), sp = spongeTex(); let z = -tot / 2;
+      LAY.forEach((l, i) => {
+        const zc = z + l.th / 2; z += l.th;
+        const p = part(S, l.id, { pos: [0, 0, zc], ex: [0, 0, (i - mid) * (o.gap || 1.75)] });
+        const col = l.color || C.plate2, edge = l.edge || C.edge;
+        if (l.type === 'plate') {
+          addMesh(p, new THREE.BoxGeometry(19, 19, l.th), col, { metal: .3, rough: .45, op: l.op ?? .95, edge });
+          if (l.bolts) for (const [x, y] of [[-8.3, -8.3], [8.3, -8.3], [8.3, 8.3], [-8.3, 8.3]]) addMesh(p, cylZ(.55, l.th + .3, 24), C.dark, { pos: [x, y, 0], edges: false });
+        } else if (l.type === 'porous') addMesh(p, cylZ(R, l.th, 96), '#ffffff', { map: sp, op: l.op ?? .96, edge: '#6f7d87' });
+        else if (l.type === 'disk') addMesh(p, cylZ(R, l.th, 96), col, { op: l.op ?? .95, edge });
+        else addMesh(p, new THREE.BoxGeometry(17.5, 17.5, l.th), col, { op: l.op ?? .7, edge });
+      });
+      S.pk = [];
+      if (PT) {
+        const pp = part(S, 'ptc'), r = rng(3), g = new THREE.SphereGeometry(.16, 14, 10);
+        for (let i = 0; i < (PT.n || 46); i++) {
+          const m = addMesh(pp, g, PT.color || C.ion, { edges: false, op: 1 }), a = r() * TAU, rr = Math.sqrt(r()) * (R - 1.2);
+          S.pk.push({ m, x: rr * Math.cos(a), y: rr * Math.sin(a), ph: r() });
+        }
+      }
+      S.t = 0;
+    },
+    update(S, dt) {
+      S.t += dt; if (!PT) return;
+      const P = S.parts, z0 = P[PT.from].root.position.z, z1 = P[PT.to].root.position.z;
+      for (const q of S.pk) { const f = (S.t * .35 + q.ph) % 1; q.m.position.set(q.x, q.y, lerp(z0, z1, f)); q.m.scale.setScalar(Math.max(.001, S.params.ptc)); }
+    },
+    labels,
+  };
+};
+
+/* =====================================================================
+   場景 pipe：逐案 CFD vs. 代理模型先篩選（流程示意）
+   sopt：{ n（≤100）, solveSec（單案求解秒數，未知填 null）, dlSub }
+   param mode：idle → trad → dl → verify → loop
+   ===================================================================== */
+SCENES.pipe = (o) => {
+  const N = Math.min(100, o.n || 100), G = (cx, cy, i, n = 10, sp = .5) => [cx + ((i % n) - (n - 1) / 2) * sp, cy + ((n - 1) / 2 - Math.floor(i / n)) * sp];
+  const DS = [-7.4, 0], CM = [0, 3.1], DL = [0, -3.1], RS = [7.4, 0], VF = [3.6, 3.1], DB = [-3.6, -3.1];
+  const LOOP = [[VF[0], VF[1] + .8, .3], [2, 6.2, 2.4], [-3.4, 5.6, 2.6], [-4.6, 0, 2.6], [DB[0], DB[1], 1.6]];
+  const r = rng(11), score = Array.from({ length: N }, () => r());
+  const rank = score.map((s, i) => i).sort((a, b) => score[a] - score[b]); const rk = []; rank.forEach((i, j) => rk[i] = j);
+  const hop = (a, b, u, h = 1.4) => [lerp(a[0], b[0], u), lerp(a[1], b[1], u), lerp(a[2] ?? .1, b[2] ?? .1, u) + h * Math.sin(Math.PI * u)];
+  const curvePt = (w, from) => { const pts = [from, ...LOOP], f = w * (pts.length - 1), k = Math.min(pts.length - 2, Math.floor(f)), u = f - k; return [0, 1, 2].map(j => lerp(pts[k][j], pts[k + 1][j], u)); };
+  const sec = typeof o.solveSec === 'number' ? o.solveSec : null;
+  return {
+    params: { mode: 'idle' },
+    ro: [
+      { l: '單一案例求解時間', f: () => sec === null ? '〔待填〕' : String(sec), u: sec === null ? '' : 's' },
+      { l: '已完成 CFD 案例', f: S => S.done, u: '件', hi: true },
+      { l: '累計求解時間', f: S => sec === null ? '—' : fmt(S.done * sec / 3600, 1), u: 'h' },
+    ],
+    onParam(S, k) { if (k === 'mode') S.t = 0; },
+    build(S) {
+      const dp = part(S, 'data');
+      const mat = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: .5, transparent: true });
+      S.tiles = new THREE.InstancedMesh(new THREE.BoxGeometry(.4, .4, .16), mat, N);
+      S.tiles.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(N * 3), 3);
+      dp.spin.add(S.tiles); dp.mats.push({ fill: mat, base: new THREE.Color('#ffffff'), op: 1 });
+      addMesh(dp, new THREE.BoxGeometry(5.4, 5.4, .06), '#ffffff', { pos: [DS[0], DS[1], -.08], op: .7, edge: '#9db3a8' });
+      const cp = part(S, 'comsol', { pos: [...CM, .9] });
+      addMesh(cp, new THREE.BoxGeometry(2.4, 2.4, 1.8), '#3f78ad', { op: .9, edge: '#1d3f60' });
+      addMesh(cp, new THREE.BoxGeometry(2.0, 2.0, .05), '#d9e7f3', { pos: [0, 0, .93], edges: false });
+      const lp = part(S, 'dl', { pos: [...DL, .9] });
+      addMesh(lp, new THREE.BoxGeometry(2.4, 2.4, 1.8), C.accent, { op: .92, edge: '#8a4510' });
+      for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) addMesh(lp, new THREE.SphereGeometry(.16, 12, 8), '#fff', { pos: [-.6 + i * .6, -.6 + j * .6, .95], edges: false });
+      const bp = part(S, 'db', { pos: [...DB, .7] });
+      addMesh(bp, cylZ(1.0, 1.4, 40), '#7d9a8a', { op: .9, edge: '#3d5a4a' });
+      for (const z of [-.25, .25]) addMesh(bp, new THREE.TorusGeometry(1.0, .04, 8, 48), '#3d5a4a', { pos: [0, 0, z], edges: false });
+      arrow(bp, [1.1, 0, 0], [1, 0, 0], 1.2, '#3d5a4a', .07);
+      const rp = part(S, 'rank'); addMesh(rp, new THREE.BoxGeometry(5.4, 5.4, .06), '#ffffff', { pos: [RS[0], RS[1], -.08], op: .7, edge: '#9db3a8' });
+      const vp = part(S, 'ver'); addMesh(vp, new THREE.BoxGeometry(2.8, 1.2, .06), '#ffffff', { pos: [VF[0], VF[1], -.08], op: .85, edge: C.green });
+      const lo = part(S, 'loop'); const curve = new THREE.CatmullRomCurve3(LOOP.map(V3));
+      addMesh(lo, new THREE.TubeGeometry(curve, 90, .07, 8), C.green, { edges: false, op: .9 });
+      S.lo = lo; S.db = bp; S.t = 0; S.done = 0; S.cur = Array.from({ length: N }, (_, i) => [...G(...DS, i), .1]);
+    },
+    update(S, dt) {
+      S.t += dt; const m = S.params.mode, t = S.t, M = new THREE.Matrix4(), col = new THREE.Color();
+      const base = new THREE.Color('#9fb6c9'), good = new THREE.Color('#2f9e6a'), bad = new THREE.Color('#c9d3da'), done = new THREE.Color('#3f78ad');
+      S.lo.alpha = m === 'loop' ? 1 : 0; S.db.alpha = m === 'idle' || m === 'trad' ? 0 : 1;
+      let solved = 0;
+      for (let i = 0; i < N; i++) {
+        let p = [...G(...DS, i), .1], sc = 1; col.copy(base);
+        if (m === 'trad') {
+          const s0 = i < 6 ? i * 1.1 : 6.6 + (i - 6) * .16, d = i < 6 ? 1.05 : .5, u = (t - s0) / d, end = [...G(...RS, i), .1];
+          if (u >= 1) { p = end; col.copy(done); solved++; }
+          else if (u > 0) { const c = [...CM, 1.9]; p = u < .45 ? hop(p, c, u / .45) : u < .6 ? c : hop(c, end, (u - .6) / .4); col.copy(u < .5 ? base : done); }
+        } else if (m !== 'idle') {
+          const s0 = i * .022, u = m === 'dl' ? (t - s0) / .9 : 1, tg = [...G(...RS, rk[i]), .1], c = [...DL, 1.9];
+          if (u >= 1) { p = tg; col.copy(bad).lerp(good, Math.pow(1 - score[i], 3)); }
+          else if (u > 0) { p = u < .5 ? hop(p, c, u / .5) : hop(c, tg, (u - .5) / .5); if (u >= .5) col.copy(bad).lerp(good, Math.pow(1 - score[i], 3)); }
+          if (m !== 'dl') {
+            if (rk[i] < 5) {
+              const v = m === 'verify' ? clamp((t - rk[i] * .35) / 1.4, 0, 1) : 1, vt = [VF[0] - 1 + rk[i] * .5, VF[1], .1], c2 = [...CM, 1.9];
+              if (v > 0) p = v < .5 ? hop(tg, c2, v / .5) : hop(c2, vt, (v - .5) / .5);
+              col.copy(good);
+              if (m === 'loop') { const w = clamp((t - .3 - rk[i] * .2) / 1.8, 0, 1); if (w > 0) { p = curvePt(w, vt); sc = 1 - smooth((w - .85) / .15); } }
+            } else col.lerp(bad, .55);
+          }
+        }
+        const q = S.cur[i]; for (let k = 0; k < 3; k++) q[k] += (p[k] - q[k]) * Math.min(1, dt * 9);
+        M.makeScale(sc + .001, sc + .001, sc + .001).setPosition(q[0], q[1], q[2]); S.tiles.setMatrixAt(i, M); S.tiles.setColorAt(i, col);
+      }
+      S.done = m === 'trad' ? solved : m === 'verify' || m === 'loop' ? Math.min(5, Math.floor(clamp((t - .7) / .35 + 1, 0, 5))) : 0;
+      S.tiles.instanceMatrix.needsUpdate = true; S.tiles.instanceColor.needsUpdate = true;
+    },
+    labels: {
+      data: { p: 'data', at: [DS[0], DS[1] + 2.7, .1], t: o.dataT || '大量設計案例', s: '每一組都需要評估', dx: -20, dy: -60 },
+      comsol: { p: 'comsol', at: [0, 0, .9], t: 'CFD 逐案模擬', s: '建模 → 網格 → 求解 → 後處理', dx: -60, dy: -70, hot: true },
+      dl: { p: 'dl', at: [0, 0, .9], t: '代理模型', s: o.dlSub || '輸入特徵 → 預測目標值', dx: 50, dy: 70, hot: true },
+      db: { p: 'db', at: [0, 0, .7], t: '訓練資料庫', s: '既有 CFD 案例訓練模型', dx: -60, dy: 70 },
+      rank: { p: 'rank', at: [RS[0] + 1.3, RS[1] - 2.7, .1], t: '依預測值排序', s: '綠色＝預測表現較佳', dx: 10, dy: 50 },
+      ver: { p: 'ver', at: [VF[0] + 1.4, VF[1], .1], t: '少量候選送回 CFD 模擬複驗', dx: 30, dy: -70, hot: true },
+      loop: { p: 'loop', at: [-1, 6, 2.5], t: '複驗結果加入資料庫', s: '資料循環，逐步擴充', dx: -40, dy: -40 },
+      done: { p: 'rank', at: [RS[0] + 1.3, RS[1] + 2.7, .1], t: '已完成 CFD 的案例', dx: 10, dy: -60 },
+    },
+  };
+};
+
+/* =====================================================================
+   場景 mlp：多層感知器與正則化策略
+   sopt：{ layers, act, inT, outT, dropRate }
+   param：pulse（前向傳遞動畫 0/1）、strat（none｜l1｜l2｜l1l2｜drop｜l2drop）
+   ===================================================================== */
+SCENES.mlp = (o) => {
+  const LAY = o.layers || (typeof MLP_LAYERS !== 'undefined' ? MLP_LAYERS : [8, 16, 1]), NL = LAY.length, XS = LAY.map((_, l) => -6.4 + 12.8 * l / (NL - 1));
+  const zOf = (n, i) => { const sp = n > 1 ? Math.min(.8, 8.4 / (n - 1)) : 0; return (i - (n - 1) / 2) * sp; };
+  const DR = o.dropRate ?? .05, act = o.act || 'ReLU', hm = Math.max(1, Math.floor((NL - 1) / 2)), eL = Math.min(1, NL - 2);
+  const labels = {
+    in: { p: 'L0', at: [XS[0], 0, zOf(LAY[0], LAY[0] - 1)], t: '輸入層 ' + LAY[0], s: o.inT || '〔輸入特徵說明〕', dx: -30, dy: -60 },
+    out: { p: 'L' + (NL - 1), at: [XS[NL - 1], 0, 0], t: '輸出 ' + LAY[NL - 1], s: o.outT || '〔輸出說明〕', dx: 20, dy: 60, hot: true },
+    l1: { p: 'E' + eL, at: [(XS[eL] + XS[eL + 1]) / 2, 0, 2.5], t: 'L1：小權重被壓成 0', s: '連線變稀疏', dx: -30, dy: -90, hot: true },
+    l2: { p: 'E' + eL, at: [(XS[eL] + XS[eL + 1]) / 2, 0, 2.5], t: 'L2：所有權重整體縮小', s: '連線變淡', dx: -30, dy: -90, hot: true },
+    dr: { p: 'L' + hm, at: [XS[hm], 0, 0], t: 'Dropout ' + DR, s: '訓練時隨機停用少數神經元', dx: 40, dy: 100, hot: true },
+  };
+  for (let l = 1; l < NL - 1; l++) labels['h' + l] = { p: 'L' + l, at: [XS[l], 0, zOf(LAY[l], LAY[l] - 1)], t: '隱藏層 ' + LAY[l], s: act, dx: l % 2 ? -20 : 20, dy: -50 - (l % 2) * 10 };
+  return {
+    params: { pulse: 0, strat: 'none' },
+    camScale: 1,
+    ro: [
+      { l: '網路架構', f: () => LAY.join('-'), u: '' },
+      { l: '可訓練參數', f: () => mlpParams(LAY).toLocaleString(), u: '個', hi: true },
+      ...(o.reg === false ? [{ l: '活化函數', f: () => act, u: '' }] : [{ l: '目前策略', f: S => ({ none: 'No Reg', l1: 'L1', l2: 'L2', l1l2: 'L1+L2', drop: 'Dropout', l2drop: 'L2+Dropout' })[S.params.strat], u: '' }]),
+    ],
+    /* sopt.reg = false：不展示正則化（隱藏策略切換鈕與 L1/L2/Dropout 讀數） */
+    controls: o.reg === false ? [] : [{ type: 'seg', key: 'strat', opts: [['none', 'No Reg'], ['l1', 'L1'], ['l2', 'L2'], ['l1l2', 'L1+L2'], ['drop', 'Dropout'], ['l2drop', 'L2+Drop']] }],
+    build(S) {
+      const r = rng(21); S.neu = []; S.edges = [];
+      LAY.forEach((n, l) => {
+        const p = part(S, 'L' + l), rad = n > 16 ? .12 : .19; const arr = [];
+        for (let i = 0; i < n; i++) { const m = addMesh(p, new THREE.SphereGeometry(rad, 16, 12), l === 0 ? '#5c7f9e' : l === NL - 1 ? C.accent : '#86aacb', { edges: false, op: 1, free: true }); m.position.set(XS[l], 0, zOf(n, i)); arr.push(m); }
+        S.neu.push(arr);
+      });
+      for (let l = 0; l < NL - 1; l++) {
+        const a = LAY[l], b = LAY[l + 1], pos = [], w = [];
+        for (let i = 0; i < a; i++) for (let j = 0; j < b; j++) { pos.push(XS[l], 0, zOf(a, i), XS[l + 1], 0, zOf(b, j)); const g = (r() + r() + r() - 1.5) / 1.5; w.push({ i, j, w: g }); }
+        const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+        const col = new Float32Array(pos.length); g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+        const m = new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, opacity: .8 });
+        const p = part(S, 'E' + l); addObj(p, new THREE.LineSegments(g, m), m, '#ffffff', .8);
+        S.edges.push({ g, col, w, a, b });
+      }
+      S.t = 0; S.drop = new Set(); S.dt = 0;
+    },
+    update(S, dt) {
+      const p = S.params; S.t += dt; S.dt += dt;
+      const st = p.strat, L1 = st === 'l1' || st === 'l1l2', L2 = st === 'l2' || st === 'l1l2' || st === 'l2drop', DO = st === 'drop' || st === 'l2drop';
+      if (S.dt > .7) { S.dt = 0; S.drop.clear(); if (DO) { const r = rng(Math.floor(S.t * 10)); for (let l = 1; l < NL - 1; l++) for (let i = 0; i < LAY[l]; i++) if (r() < DR) S.drop.add(l + ':' + i); } }
+      const lo = new THREE.Color('#e6edf1'), hi = new THREE.Color('#1f4f7c'), neg = new THREE.Color('#c25a10'), tmp = new THREE.Color();
+      const wave = p.pulse ? (S.t * 1.6) % (NL + 1) : -9;
+      S.edges.forEach((E, l) => {
+        let k = 0;
+        for (const e of E.w) {
+          let a = Math.abs(e.w); if (L1 && a < .35) a = 0; else if (L1) a -= .2; if (L2) a *= .55;
+          if (S.drop.has(l + ':' + e.i) || S.drop.has((l + 1) + ':' + e.j)) a = 0;
+          const pul = Math.exp(-((wave - l - .5) ** 2) / .08);
+          tmp.copy(lo).lerp(e.w < 0 ? neg : hi, clamp(a * .85 + pul * .35, 0, 1));
+          for (let v = 0; v < 2; v++) { E.col[k++] = tmp.r; E.col[k++] = tmp.g; E.col[k++] = tmp.b; }
+        }
+        E.g.attributes.color.needsUpdate = true;
+      });
+      S.neu.forEach((arr, l) => arr.forEach((m, i) => {
+        const off = S.drop.has(l + ':' + i), pul = Math.exp(-((wave - l) ** 2) / .06), r = m.userData.rec;
+        r.fill.color.copy(r.base).lerp(new THREE.Color(C.accent), pul * .9); r.fill.opacity = off ? .12 : 1; m.scale.setScalar(1 + pul * .5);
+      }));
+    },
+    labels,
+  };
+};
+
+/* =====================================================================
+   場景 cv：資料切分、k-fold 交叉驗證與重複 Runs
+   sopt：{ n, test, k, runs }（預設取上方 CV 設定）
+   param mode：split → fold → final → runs；fold、run、auto
+   ===================================================================== */
+SCENES.cv = (o) => {
+  const cvd = typeof CV !== 'undefined' ? CV : { n: 100, test: 20, k: 4, runs: 100 }, n = o.n || cvd.n, test = o.test ?? cvd.test, k = o.k || cvd.k, runs = o.runs || cvd.runs, nt = n - test, per = Math.ceil(nt / k);
+  const cols = 5, rows = Math.ceil(per / cols), rowsT = Math.ceil(test / cols), fw = 3.5, fh = Math.max(rows, rowsT) * .66 + .26, stepX = 3.7;
+  const span = (k - 1) * stepX + 1.2 + stepX, x0 = -span / 2 + .4;
+  const FX = Array.from({ length: k }, (_, i) => x0 + i * stepX), TX = FX[k - 1] + stepX + 1.2;
+  const slot = (cx, s, rr) => [cx + ((s % cols) - (cols - 1) / 2) * .66, ((Math.floor(s / cols)) - (rr - 1) / 2) * -.66];
+  const labels = {
+    tv: { p: 'frames', at: [(FX[0] + FX[k - 1]) / 2, fh / 2, 0], t: 'Train + Validation', s: `前 ${nt} 筆`, dx: -10, dy: -70 },
+    te: { p: 'frames', at: [TX, fh / 2, 0], t: '固定 Test', s: `後 ${test} 筆`, dx: 10, dy: -70 },
+    val: { p: 'tiles', at: S => [FX[(S.params.fold || 1) - 1], 0, .5], t: `這一折做驗證（${per} 筆）`, s: `其餘 ${nt - per} 筆訓練`, dx: 30, dy: -110, hot: true },
+    model: { p: 'model', at: [0, 0, .8], t: `Final：用 ${nt} 筆重新訓練`, s: '再對固定 Test 計算指標', dx: 40, dy: -40, hot: true },
+  };
+  FX.forEach((x, i) => labels['f' + (i + 1)] = { p: 'frames', at: [x, -fh / 2, 0], t: 'F' + (i + 1), dx: -10, dy: 40 });
+  return {
+    discrete: ['run', 'fold'],
+    params: { mode: 'split', fold: 0, auto: false, run: 1 },
+    ro: [
+      { l: 'Run', f: S => S.params.run, u: '/ ' + runs, hi: true },
+      { l: '驗證 Fold', f: S => S.params.fold ? 'F' + S.params.fold : '—', u: '' },
+      { l: '每 Fold', f: () => `${nt - per} / ${per}`, u: 'Train/Val' },
+      { l: '每策略訓練次數', f: () => String(runs * (k + 1)), u: '次' },
+    ],
+    onParam(S, key, v) { if (key === 'run') this.perm(S, v); if (key === 'mode') S.t = 0; },
+    perm(S, run) { const r = rng(42 + run * 31), a = Array.from({ length: nt }, (_, i) => i); for (let i = nt - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } S.slot = []; a.forEach((c, s) => S.slot[c] = s); },
+    build(S) {
+      const tp = part(S, 'tiles');
+      const mat = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: .5, transparent: true });
+      S.im = new THREE.InstancedMesh(new THREE.BoxGeometry(.56, .56, .18), mat, n);
+      S.im.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(n * 3), 3);
+      tp.spin.add(S.im); tp.mats.push({ fill: mat, base: new THREE.Color('#fff'), op: 1 });
+      const fp = part(S, 'frames');
+      FX.forEach(x => addMesh(fp, new THREE.BoxGeometry(fw, fh, .04), '#ffffff', { pos: [x, 0, -.12], op: .8, edge: '#9db3a8' }));
+      addMesh(fp, new THREE.BoxGeometry(fw, fh, .04), '#eef1f3', { pos: [TX, 0, -.12], op: .9, edge: '#7d8f9b' });
+      const mp = part(S, 'model', { pos: [(FX[0] + TX) / 2 + .6, fh / 2 + 3, 1.2] }); addMesh(mp, new THREE.IcosahedronGeometry(.8, 1), C.accent, { op: .92, edge: '#8a4510' }); S.mp = mp;
+      this.perm(S, 1); S.cur = Array.from({ length: n }, () => [0, 0, 0]); S.t = 0; S.ft = 0;
+    },
+    update(S, dt) {
+      const p = S.params; S.t += dt;
+      if (p.auto) { S.ft += dt; if (p.mode === 'fold' && S.ft > 1.4) { S.ft = 0; setParam(S, 'fold', p.fold % k + 1, true); } if (p.mode === 'runs' && S.ft > (p.run < 6 ? .9 : .12)) { S.ft = 0; if (p.run < runs) setParam(S, 'run', p.run + 1, true); } }
+      const M = new THREE.Matrix4(), col = new THREE.Color(), tr = new THREE.Color('#86aacb'), va = new THREE.Color(C.accent), te = new THREE.Color('#b8c4cc'), ok = new THREE.Color('#2f9e6a'), dim = new THREE.Color('#dfe6ea');
+      for (let c = 0; c < n; c++) {
+        let pos, z = 0;
+        if (c >= nt) { pos = slot(TX, c - nt, rowsT); col.copy(p.mode === 'final' ? ok : te); if (p.mode === 'fold' || p.mode === 'runs') col.lerp(dim, .5); }
+        else {
+          const s = S.slot[c], f = Math.min(k - 1, Math.floor(s / per)); pos = slot(FX[f], s - f * per, rows);
+          col.copy(tr); if ((p.mode === 'fold' || p.mode === 'runs') && p.fold === f + 1) { col.copy(va); z = .35; }
+        }
+        const q = S.cur[c]; q[0] += (pos[0] - q[0]) * Math.min(1, dt * 7); q[1] += (pos[1] - q[1]) * Math.min(1, dt * 7); q[2] += (z - q[2]) * Math.min(1, dt * 7);
+        M.makeTranslation(q[0], q[1], q[2]); S.im.setMatrixAt(c, M); S.im.setColorAt(c, col);
+      }
+      S.im.instanceMatrix.needsUpdate = true; S.im.instanceColor.needsUpdate = true;
+      S.mp.alpha = p.mode === 'final' ? 1 : 0; S.mp.spin.rotation.z += dt * .8;
+    },
+    labels,
+  };
+};
+
+/* =====================================================================
+   場景 serp：蛇形流道（幾何、沿程壓力色、流動粒子、A-A 截面）
+   sopt：{ n 彎道數（預設 4）, W, D 初始寬、深（mm）, k mm→場景比例（預設 1.4）, L 直線段長（示意，未依比例）}
+   param：W、D（mm，可動畫）、pc 壓力色（0–1）、flow 流動粒子（0–1）、sec A-A 截面（0–1）
+   標籤：in out str bend sec pin pout
+   ===================================================================== */
+SCENES.serp = (o) => {
+  const N = o.n ?? 4, P = N + 1, k = o.k || 1.4, pitch = o.pitch || 3.4, R = pitch / 2, L = o.L || 12, T = 2.4;
+  const xs = i => (i - N / 2) * pitch, seg = L + Math.PI * R, tot = P * L + N * Math.PI * R;
+  const pw = P * pitch + 1.2, ph = L + 2 * R + 1.6, xOut = xs(N), yOut = N % 2 === 0 ? -L / 2 : L / 2;
+  /* 中心線：直線段 NS 段、彎道 NB 段；每段記錄中心、切線、長度、沿程位置 s（0＝入口，1＝出口） */
+  const NS = 8, NB = 24, cells = [], line = [];
+  for (let i = 0; i < P; i++) {
+    const down = i % 2 === 0, x = xs(i), y0 = down ? L / 2 : -L / 2, dir = down ? -1 : 1;
+    for (let j = 0; j < NS; j++) cells.push({ x, y: y0 + dir * L * (j + .5) / NS, tx: 0, ty: dir, len: L / NS * 1.02, s: (i * seg + L * (j + .5) / NS) / tot, bend: false });
+    for (let j = 0; j <= 30; j++) line.push([x, y0 + dir * L * j / 30]);
+    if (i < N) {
+      const yb = down ? -L / 2 : L / 2, cx = x + R, arc = a => [cx + R * Math.cos(a), yb + R * Math.sin(a)];
+      const aAt = u => down ? Math.PI + Math.PI * u : Math.PI - Math.PI * u;
+      for (let j = 0; j < NB; j++) {
+        const a = aAt((j + .5) / NB), [px, py] = arc(a), t = down ? [-Math.sin(a), Math.cos(a)] : [Math.sin(a), -Math.cos(a)];
+        cells.push({ x: px, y: py, tx: t[0], ty: t[1], len: Math.PI * R / NB * 1.1, s: (i * seg + L + Math.PI * R * (j + .5) / NB) / tot, bend: true });
+      }
+      for (let j = 1; j < 24; j++) line.push(arc(aAt(j / 24)));
+    }
+  }
+  const cum = [0]; for (let i = 1; i < line.length; i++) cum.push(cum[i - 1] + Math.hypot(line[i][0] - line[i - 1][0], line[i][1] - line[i - 1][1]));
+  const posAt = u => {
+    const d = u * cum[cum.length - 1]; let i = 1; while (i < cum.length - 1 && cum[i] < d) i++;
+    const a = line[i - 1], b = line[i], f = (d - cum[i - 1]) / Math.max(1e-6, cum[i] - cum[i - 1]), l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+    return [lerp(a[0], b[0], f), lerp(a[1], b[1], f), (b[0] - a[0]) / l, (b[1] - a[1]) / l];
+  };
+  const b0 = cells.find(c => c.bend && c.s > (L + Math.PI * R / 2) / tot - .01), mid = cells[Math.min(cells.length - 1, 2 * (NS + NB) + NS / 2)];
+  return {
+    params: { W: o.W ?? 1.0, D: o.D ?? .5, pc: 0, flow: 0, sec: 0 },
+    camScale: 1,
+    ro: [
+      { l: '寬度 W', f: S => fmt(S.params.W, 2), u: 'mm' },
+      { l: '深度 D', f: S => fmt(S.params.D, 2), u: 'mm' },
+      { l: '水力直徑 Dh', f: S => fmt(2 * S.params.W * S.params.D / (S.params.W + S.params.D), 3), u: 'mm', hi: true },
+      { l: '寬深比 W/D', f: S => fmt(S.params.W / S.params.D, 2), u: '' },
+    ],
+    build(S) {
+      const pl = part(S, 'plate');
+      addMesh(pl, new THREE.BoxGeometry(pw, ph, T), C.steel, { pos: [0, 0, -T / 2], op: .22, noDepth: true, edge: '#7d8f9b', eop: .55 });
+      const box = new THREE.BoxGeometry(1, 1, 1), ps = part(S, 'str'), pb = part(S, 'bend');
+      S.cells = cells.map(c => { const m = addMesh(c.bend ? pb : ps, box, o.color || '#3d86d6', { edges: false, op: .97, pos: [c.x, c.y, 0] }); m.rotation.z = Math.atan2(c.ty, c.tx) - Math.PI / 2; return { ...c, m }; });
+      const po = part(S, 'ports');
+      addMesh(po, new THREE.SphereGeometry(.42, 20, 14), C.green, { pos: [xs(0), L / 2, .35], edges: false, op: 1 });
+      addMesh(po, new THREE.SphereGeometry(.42, 20, 14), C.red, { pos: [xOut, yOut, .35], edges: false, op: 1 });
+      const sc = part(S, 'sec');
+      addMesh(sc, new THREE.BoxGeometry(pw + .5, .05, T + .4), C.accent, { pos: [0, 0, -T / 2], op: .3, edge: C.accent, noDepth: true });
+      const fp = part(S, 'flow'), r = rng(7), g = new THREE.SphereGeometry(.13, 12, 8); S.pk = [];
+      for (let i = 0; i < 80; i++) S.pk.push({ m: addMesh(fp, g, '#ffffff', { edges: false, op: 1 }), ph: r(), off: (r() - .5) * .55 });
+      S.t = 0; S.cs = new THREE.Color(o.color || '#3d86d6'); S.cj = new THREE.Color();
+    },
+    update(S, dt) {
+      const p = S.params; S.t += dt; const w = p.W * k, d = p.D * k, lb = (R + w / 2) * Math.PI / NB * 1.06;
+      S.parts.sec.alpha = p.sec;
+      for (const c of S.cells) {
+        c.m.scale.set(w, c.bend ? lb : c.len, d); c.m.position.z = -d / 2;
+        const [r, g, b] = jet(1 - c.s); S.cj.setRGB(r, g, b, THREE.SRGBColorSpace); c.m.userData.rec.base.copy(S.cs).lerp(S.cj, p.pc);
+      }
+      for (const q of S.pk) { const [x, y, tx, ty] = posAt((S.t * .05 + q.ph) % 1); q.m.position.set(x - ty * q.off * w, y + tx * q.off * w, .14); q.m.scale.setScalar(Math.max(.001, p.flow)); }
+    },
+    labels: {
+      in: { p: 'ports', at: [xs(0), L / 2, .35], t: 'Inlet', s: '均勻入口速度（對應流量 Q）', dx: -40, dy: -60 },
+      out: { p: 'ports', at: [xOut, yOut, .35], t: 'Outlet', s: '出口表壓 0 Pa', dx: 50, dy: 50 },
+      str: { p: 'str', at: [mid.x, mid.y, 0], t: '直線段', s: '主要損失：管壁摩擦', dx: 40, dy: -70 },
+      bend: { p: 'bend', at: [b0.x, b0.y, 0], t: '180° 彎道', s: '次要損失：N × K_bend', dx: -50, dy: 60, hot: true },
+      sec: { p: 'sec', at: [pw / 2 + .25, 0, 0], t: 'A-A 截面', s: '寬 W × 深 D', dx: 50, dy: -40, hot: true },
+      pin: { p: 'str', at: [xs(0), L / 2 - .5, 0], t: '入口：壓力最高', dx: -60, dy: 40 },
+      pout: { p: 'str', at: [xOut, yOut + (yOut < 0 ? .5 : -.5), 0], t: '出口：壓力最低', dx: 40, dy: -50 },
+    },
+  };
+};
+
+/* 每個場景都可用 sopt.lab 覆寫標籤文字，例：sopt: { lab: { db: { t: '新標題', s: '新說明' } } } */
+for (const key of Object.keys(SCENES)) {
+  const make = SCENES[key];
+  SCENES[key] = (o = {}) => { const sc = make(o); if (o.lab) for (const id in o.lab) sc.labels[id] = { ...(sc.labels[id] || {}), ...o.lab[id] }; return sc; };
+}
+
+/* 製作輔助：用滑鼠把 3D 模型轉到想要的角度後按 C，
+   目前鏡頭會以「cam: [...], tgt: [...]」格式印在主控台並複製到剪貼簿，可直接貼進 step（已扣除 camScale）。 */
+addEventListener('keydown', e => {
+  if ((e.key !== 'c' && e.key !== 'C') || e.ctrlKey || e.metaKey || e.altKey) return;
+  const S = window.__deck && window.__deck.cur; if (!S || !S.scene) return;
+  const k = S.camScale || 1, t = controls.target, r = v => +v.toFixed(1);
+  const cam = camera.position.toArray().map((v, i) => r(t.getComponent(i) + (v - t.getComponent(i)) / k)), tgt = t.toArray().map(r);
+  const txt = `cam: [${cam.join(', ')}], tgt: [${tgt.join(', ')}]`;
+  console.log(txt); if (navigator.clipboard) navigator.clipboard.writeText(txt).catch(() => { });
+});
+
+/* =====================================================================
+   版面小工具
+   pt(顯現步驟, 粗體標題, 說明, 高亮步驟)　fig(圖, 圖說, 顯現步驟, style)　PH('名稱')＝灰色佔位圖
+   ===================================================================== */
+const pt = (s, b, t, on) => `<div class="pt" data-s="${s}"${on !== undefined ? ` data-on="${on}"` : ''}><b>${b}</b>${t ? `<span>${t}</span>` : ''}</div>`;
+const PH = t => 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="640" height="480" viewBox="0 0 640 480"><rect width="640" height="480" fill="#eef2f4"/><circle cx="320" cy="240" r="190" fill="#dfe7ec" stroke="#9fb3c0" stroke-width="3" stroke-dasharray="10 8"/><text x="320" y="232" text-anchor="middle" font-family="Microsoft JhengHei,sans-serif" font-size="30" font-weight="700" fill="#5f707a">${t}</text><text x="320" y="276" text-anchor="middle" font-family="Microsoft JhengHei,sans-serif" font-size="22" fill="#8a9aa4">（圖位：在 IMG 填入圖檔路徑）</text></svg>`);
+const fig = (src, cap, s, style = '') => `<div class="fig grow"${s !== undefined ? ` data-s="${s}"` : ''} style="${style}"><div class="im"><img src="${src}"></div>${cap ? `<div class="cap">${cap}</div>` : ''}</div>`;
+const num = v => typeof v === 'number';
+const CMPV = (() => {
+  if (typeof CMP === 'undefined') return { ok: false, w: 100, wb: 100, pct: null, eq: '', bt: '〔請填入〕', xt: '〔請填入〕' };
+  const b = CMP.base.v, x = CMP.next.v, ok = num(b) && num(x) && b !== 0;
+  const pct = ok ? ((CMP.lowerIsBetter ? b - x : x - b) / b * 100).toFixed(1) : null;
+  const eq = !ok ? `(A − B) ／ A × 100%<small>A：${CMP.base.name}　B：${CMP.next.name}（在 CMP 填入數值後自動計算）</small>`
+    : CMP.lowerIsBetter ? `(${b} − ${x}) ／ ${b} × 100% ≈ ${pct}%` : `(${x} − ${b}) ／ ${b} × 100% ≈ ${pct}%`;
+  return { ok, w: ok ? clamp(x / Math.max(b, x) * 100, 2, 100) : 100, wb: ok ? clamp(b / Math.max(b, x) * 100, 2, 100) : 100, pct, eq, bt: num(b) ? String(b) : '〔請填入〕', xt: num(x) ? String(x) : '〔請填入〕' };
+})();
+
+
+//@@DECK_START（以下到 ENGINE_START：簡報內容）
+/* =====================================================================
+   自訂場景 emb：嵌入向量空間（示意）
+   ─ 點雲＝各品牌語料 chunk 在嵌入空間的分佈；位置與範圍為示意，不是實際嵌入座標
+   ─ A、B 點數依 chunk 數 1,247：1,683 等比例縮小（3.1.1 節）
+   ─ 查詢 q 以 cosine 相似度取回最近的 top-3（Fig. 1 檢索階段）
+   ─ 箭頭＝「以某語料微調 → 在某測試集評估」；標籤數值取自表 1、表 3、表 4
+   params（0–1，可漸變）：A B C D 點雲、q 查詢、ba ab bd ad cd 箭頭、turb 風機、docs 文件流
+   ===================================================================== */
+const CHUNK = { A: 1247, B: 1683 };
+SCENES.emb = (o = {}) => {
+  const nA = 48, N = { A: nA, B: Math.round(nA * CHUNK.B / CHUNK.A), C: 26, D: 24 };
+  const CEN = { A: [-3.6, -2.0, 2.2], B: [1.2, 0.8, 2.7], C: [6.4, -3.8, 1.9], D: [4.9, 4.0, 2.4] };
+  const SIG = { A: [.8, .75, .42], B: [1.95, 1.55, .75], C: [.75, .7, .42], D: [1.0, .85, .42] };
+  const COL = { A: '#3f78ad', B: '#2f9e6a', C: '#8e5bd6', D: '#c99206' };
+  const TB = [-9.8, 5.6, 0], HT = 7.2;
+  const r = rng(17), gauss = () => { let u = 0; while (u === 0) u = r(); const v = r(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(TAU * v); };
+  const PTS = {};
+  for (const k of 'ABCD') PTS[k] = Array.from({ length: N[k] }, () => CEN[k].map((c, i) => i === 2 ? Math.max(.6, c + gauss() * SIG[k][i]) : c + clamp(gauss(), -2.2, 2.2) * SIG[k][i]));
+  const Q = [-1.7, -0.6, 3.7];
+  const near = PTS.A.map((p, i) => [Math.hypot(p[0] - Q[0], p[1] - Q[1], p[2] - Q[2]), i]).sort((a, b) => a[0] - b[0]).slice(0, 3).map(x => x[1]);
+  const off = (k, d) => CEN[k].map((c, i) => c + d[i]);
+  const bez = (a, b, h) => { const A = V3(a), B = V3(b), M = A.clone().add(B).multiplyScalar(.5); M.z += h; return new THREE.QuadraticBezierCurve3(A, M, B); };
+  const ARW = {
+    ba: { cv: bez(off('B', [-1.3, .5, .9]), off('A', [.7, .6, .8]), 2.6), col: C.green },
+    ab: { cv: bez(off('A', [.8, -.7, -.3]), off('B', [-1.1, -1.1, -.6]), -1.3), col: C.red, neg: true },
+    bd: { cv: bez(off('B', [1.2, 1.0, .6]), off('D', [-.9, -.6, .5]), 1.6), col: C.green },
+    ad: { cv: bez(off('A', [.2, .9, .8]), off('D', [-1.0, -.1, .7]), 4.2), col: '#3f78ad' },
+    cd: { cv: bez(off('C', [-.2, .9, .6]), off('D', [.4, -.9, .4]), 2.2), col: '#8e5bd6' },
+  };
+  const P = (v) => v.toArray ? v.toArray() : v;
+  const top = k => [CEN[k][0], CEN[k][1], CEN[k][2] + SIG[k][2] * 2 + .3];
+  const L = (p, at, t, s, dx, dy, hot) => ({ p, at: P(at), t, s, dx, dy, hot: !!hot });
+  const labels = {
+    space: L('space', [9.2, -5.6, 0], '嵌入向量空間', '高維向量的示意投影', 10, 46),
+    A: L('A', top('A'), '語料 A：英文單語', '2.0 MW 平台，1,247 chunks', -40, -64),
+    B: L('B', top('B'), '語料 B：中英雙語', '5 MW 平台，1,683 chunks', 40, -70),
+    C: L('C', top('C'), '語料 C：丹麥文–英文', '180 對訓練資料', 30, 46),
+    D: L('D', top('D'), 'Test D：第四家製造商', '德文–英文，99 題，未參與微調', 30, -50),
+    q: L('q', Q, '查詢向量 q', 'cosine 相似度取回 top-k', 40, -100, true),
+    ba: L('ba', ARW.ba.cv.getPoint(.5), 'B 訓練 → 測 A', '多語架構 MRR 0.7012 → 0.7902', -20, -66, true),
+    ab: L('ab', ARW.ab.cv.getPoint(.5), 'A 訓練 → 測 B', 'MRR 0.6234，低於 Baseline 0.6823', 40, 70),
+    bd: L('bd', ARW.bd.cv.getPoint(.5), 'B only → Test D', 'MRR 0.6645（最佳單一品牌）', 30, -60, true),
+    ad: L('ad', ARW.ad.cv.getPoint(.5), 'A only → Test D', 'MRR 0.5515', -40, -50),
+    cd: L('cd', ARW.cd.cv.getPoint(.5), 'C only → Test D', 'MRR 0.5298', 50, 40),
+    turb: L('turb', [TB[0], TB[1], HT + 1.2], '風機技術手冊', '多品牌、多語言', 30, -40),
+  };
+  if (o.lab) for (const id in o.lab) labels[id] = { ...(labels[id] || {}), ...o.lab[id] };
+  const KEYS = ['A', 'B', 'C', 'D', 'q', 'ba', 'ab', 'bd', 'ad', 'cd', 'turb', 'docs'];
+  return {
+    params: { A: 1, B: 1, C: 0, D: 0, q: 0, ba: 0, ab: 0, bd: 0, ad: 0, cd: 0, turb: 0, docs: 0, ...(o.p || {}) },
+    camScale: 1,
+    build(S) {
+      /* 嵌入空間底板與格線 */
+      const sp = part(S, 'space');
+      addMesh(sp, new THREE.BoxGeometry(17.5, 12.8, .06), '#ffffff', { pos: [1.2, .2, -.03], op: .5, edge: '#9db3a8', noDepth: true });
+      const gp = []; for (let x = -7.55; x <= 9.96; x += 1.25) gp.push(x, -6.2, .01, x, 6.6, .01); for (let y = -6.2; y <= 6.61; y += 1.28) gp.push(-7.55, y, .01, 9.95, y, .01);
+      const gg = new THREE.BufferGeometry(); gg.setAttribute('position', new THREE.Float32BufferAttribute(gp, 3));
+      const gm = new THREE.LineBasicMaterial({ color: '#c9d6cf', transparent: true, opacity: .75 });
+      addObj(sp, new THREE.LineSegments(gg, gm), gm, '#c9d6cf', .75);
+      /* 點雲（A、B、C 用球、D 用八面體），底下加淡色陰影圈 */
+      S.pts = []; S.near = [];
+      for (const k of 'ABCD') {
+        const p = part(S, k), g = k === 'D' ? new THREE.OctahedronGeometry(.19) : new THREE.SphereGeometry(.14, 14, 10);
+        const sh = addMesh(p, new THREE.CircleGeometry(1, 48), COL[k], { edges: false, op: .14, noDepth: true, pos: [CEN[k][0], CEN[k][1], .02] });
+        sh.scale.set(SIG[k][0] * 2.2, SIG[k][1] * 2.2, 1);
+        PTS[k].forEach((q, i) => {
+          const m = addMesh(p, g, COL[k], { edges: false, op: .95, pos: q });
+          const rec = { m, z: q[2], ph: r() * TAU };
+          S.pts.push(rec); if (k === 'A' && near.includes(i)) S.near.push(rec);
+        });
+      }
+      /* 查詢 q 與 top-3 檢索線 */
+      const qp = part(S, 'q');
+      S.qm = addMesh(qp, new THREE.OctahedronGeometry(.36), C.accent, { pos: Q, edges: false, op: 1 });
+      S.qr = addMesh(qp, new THREE.TorusGeometry(.62, .035, 8, 48), C.accent, { pos: Q, edges: false, op: .85 });
+      S.lg = new THREE.BufferGeometry(); S.lg.setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(18), 3));
+      const lm = new THREE.LineBasicMaterial({ color: C.accent, transparent: true });
+      addObj(qp, new THREE.LineSegments(S.lg, lm), lm, C.accent, 1);
+      /* 遷移箭頭：管身＋箭頭錐＋流動點；負遷移加 × 記號 */
+      S.arw = [];
+      for (const id of ['ba', 'ab', 'bd', 'ad', 'cd']) {
+        const a = ARW[id], p = part(S, id), rad = .085;
+        const body = new THREE.CatmullRomCurve3(Array.from({ length: 41 }, (_, i) => a.cv.getPoint(i / 40 * .9)));
+        addMesh(p, new THREE.TubeGeometry(body, 64, rad, 10), a.col, { edges: false, op: .85 });
+        const tan = a.cv.getTangent(.9).normalize(), cone = addMesh(p, new THREE.ConeGeometry(rad * 3.2, .75, 20), a.col, { edges: false, op: 1 });
+        cone.position.copy(a.cv.getPoint(.9)).addScaledVector(tan, .37); cone.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), tan);
+        if (a.neg) for (const s of [1, -1]) { const x = addMesh(p, new THREE.BoxGeometry(.95, .14, .14), C.red, { edges: false, op: 1, pos: P(a.cv.getPoint(.5)) }); x.rotation.y = s * Math.PI / 4; }
+        const dg = new THREE.SphereGeometry(rad * 1.6, 12, 8), dots = [];
+        for (let i = 0; i < 5; i++) dots.push(addMesh(p, dg, '#ffffff', { edges: false, op: 1 }));
+        S.arw.push({ cv: a.cv, dots, neg: !!a.neg });
+      }
+      /* 風機（示意，未依比例） */
+      const tp = part(S, 'turb');
+      addMesh(tp, cylZ(1.3, .16, 40), '#d6e0e6', { pos: [TB[0], TB[1], .08], edge: '#7d8f9b' });
+      addMesh(tp, new THREE.CylinderGeometry(.18, .38, HT, 28).rotateX(Math.PI / 2), '#eef2f5', { pos: [TB[0], TB[1], HT / 2], edge: '#7d8f9b', eop: .4 });
+      addMesh(tp, new THREE.BoxGeometry(.85, 2.0, .8), '#eef2f5', { pos: [TB[0], TB[1] + .3, HT + .2], edge: '#5a6772' });
+      const hub = [TB[0], TB[1] - .85, HT + .2];
+      addMesh(tp, new THREE.SphereGeometry(.36, 20, 14), '#d6e0e6', { pos: hub, edges: false });
+      S.rot = new THREE.Group(); S.rot.position.set(...hub); tp.spin.add(S.rot);
+      for (let k = 0; k < 3; k++) {
+        const m = addMesh(tp, new THREE.CylinderGeometry(.05, .24, 3.7, 8).scale(1, 1, .32).rotateX(Math.PI / 2).translate(0, 0, 2.2), '#f7f9fb', { parent: S.rot, edges: false });
+        m.rotation.y = k * TAU / 3;
+      }
+      /* 文件流：手冊 → chunk → 向量（封面、謝謝頁） */
+      const dp = part(S, 'docs'); S.docs = [];
+      for (let i = 0; i < 12; i++) {
+        const k = i % 3 === 0 ? 'A' : 'B', tg = PTS[k][(i * 7) % PTS[k].length];
+        const cv = bez([TB[0] + .6, TB[1] - .2, 1.4 + (i % 4) * .9], tg, 2.4 + (i % 3) * .6);
+        const m = addMesh(dp, new THREE.BoxGeometry(.5, .05, .38), '#ffffff', { edge: COL[k], eop: 1, op: 1 });
+        S.docs.push({ m, cv, ph: i / 12 });
+      }
+      S.t = 0;
+    },
+    update(S, dt) {
+      const p = S.params; S.t += dt;
+      for (const k of KEYS) S.parts[k].alpha = p[k];
+      S.rot.rotation.y += dt * .9;
+      for (const d of S.pts) d.m.position.z = d.z + Math.sin(S.t * .9 + d.ph) * .05;
+      for (const d of S.near) d.m.scale.setScalar(1 + .9 * p.q);
+      const la = S.lg.attributes.position;
+      S.near.forEach((d, i) => { la.setXYZ(2 * i, ...Q); la.setXYZ(2 * i + 1, d.m.position.x, d.m.position.y, d.m.position.z); });
+      la.needsUpdate = true;
+      const pu = 1 + .18 * Math.sin(S.t * 3.2); S.qr.scale.set(pu, pu, 1); S.qm.rotation.z += dt * 1.2;
+      for (const a of S.arw) a.dots.forEach((m, i) => {
+        const u = ((S.t * .3 + i / a.dots.length) % 1) * .9; m.position.copy(a.cv.getPoint(u));
+        m.scale.setScalar(Math.max(.001, a.neg ? 1 - smooth((u - .35) / .35) : 1));
+      });
+      for (const d of S.docs) {
+        const u = (S.t * .16 + d.ph) % 1; d.m.position.copy(d.cv.getPoint(u));
+        d.m.scale.setScalar(Math.max(.001, smooth(u / .12) * (1 - smooth((u - .82) / .18))));
+      }
+    },
+    labels,
+  };
+};
+
+/* 圖例與示意說明（emb 場景的參數面板） */
+const LG = ks => `<div class="lg">${ks.map(k => ({
+  A: ['#3f78ad', '語料 A 英文'], B: ['#2f9e6a', '語料 B 中英'], C: ['#8e5bd6', '語料 C 丹英'], D: ['#c99206', 'Test D 德英'],
+  q: ['#e07b24', '查詢 q'], pos: ['#2f9e6a', '正遷移'], neg: ['#d0453a', '負遷移'],
+})[k]).map(([c, t]) => `<span><i style="background:${c}"></i>${t}</span>`).join('')}</div>`;
+const EMB_NOTE = '<div style="margin-top:6px">點雲位置與範圍為示意，不是實際嵌入座標；A、B 點數依 chunk 數 1,247：1,683 等比例縮小。</div>';
+
+/* 論文數據（全部取自表 1–4；百分比由程式計算） */
+const T1 = [
+  ['Small (91 MB)', [['MRR', .6234, .6891, .7456, .6723], ['Recall@1', .4909, .5636, .6455, .5364], ['Recall@3', .7182, .7818, .8273, .7636], ['Recall@5', .7909, .8455, .8818, .8273]]],
+  ['Base (390 MB)', [['MRR', .6445, .7012, .7623, .6934], ['Recall@1', .5091, .5818, .6636, .5636], ['Recall@3', .7364, .7909, .8364, .7818], ['Recall@5', .8091, .8545, .8909, .8455]]],
+  ['Multilingual (2.1 GB)', [['MRR', .6556, .7012, .7902, .7123], ['Recall@1', .5182, .5818, .6909, .5909], ['Recall@3', .7455, .7909, .8636, .8000], ['Recall@5', .8182, .8545, .9091, .8636]]],
+];
+const T3 = [['Baseline', .6823, .5455, .7636, .8364], ['A-trained', .6234, .4727, .7091, .7909], ['B-trained', .8156, .7273, .8818, .9273], ['Multi-brand', .7445, .6364, .8182, .8727]];
+const CAT = [
+  ['Explanation', '說明', .9444, .9095, .9444, .9500],
+  ['Fault Diagnosis', '故障診斷', .7972, .6311, .7674, .7500],
+  ['Operation Control', '操作控制', .7535, .7890, .8116, .8333],
+  ['Equipment Hardware', '設備硬體', .7348, .5476, .7764, .5109],
+  ['Summary Integration', '摘要整合', .7322, .8583, .7878, .7500],
+  ['Comparative Analysis', '比較分析', .7315, .7288, .6616, .7500],
+  ['Safety Protection', '安全保護', .5285, .4501, .7833, .6667],
+];
+const T4 = [
+  ['No-train baseline', 'BGE-base-zh-v1.5', '—', '0.3250', '', '18.2%', '—'],
+  ['單一品牌微調', 'Brand A only（英文）', '387', '0.5515', '0.0115', '~38%', '+69.7%'],
+  ['', 'Brand C only（丹麥文／英文）', '180', '0.5298', '0.0132', '~37%', '+63.0%'],
+  ['', 'Brand B only（中文／英文）', '180', '0.6645', '0.0073', '~53%', '+104.5%'],
+  ['三品牌混合協定', 'Quality-aware（相似度前 80%）', '597', '0.6193', '0.0147', '~48%', '+90.6%'],
+  ['', 'Balanced（降取樣到最小）', '540', '0.6364', '0.0215', '~49%', '+95.8%'],
+  ['', 'Naive 串接', '747', '0.6469', '0.0140', '~50%', '+99.0%'],
+  ['', 'Diversity-aware（K-means K = 15）', '~600', '0.6637', '0.0095', '~53%', '+104.2%'],
+  ['', 'Reweight（過取樣到最大）', '1161', '0.6691', '0.0086', '~52%', '+105.9%'],
+];
+const pct = (a, b) => (a - b) / b * 100;
+const sg = v => (v < 0 ? '−' : '+') + Math.abs(v).toFixed(1) + '%';
+const f4 = v => v.toFixed(4);
+
+/* 長條：A-trained vs B-trained（寬度＝MRR／最大值，由程式計算） */
+const ARCH = T1.map(([n, rows]) => [n, rows[0][2], rows[0][3]]);
+const MAXM = Math.max(...ARCH.map(a => a[2]));
+const pairBars = (name, a, b, s) => `<div style="font-size:21px;font-weight:700;margin-top:4px" data-s="${s}">${name}<span style="float:right;font-family:var(--mono);color:var(--accent)">${sg(pct(b, a))}</span></div>
+  <div class="bar" data-s="${s}" style="grid-template-columns:130px 1fr 90px"><span>A-trained</span><i data-w="${s}:${(a / MAXM * 100).toFixed(1)}%" style="background:#9fb6c9;height:24px"></i><span class="v">${f4(a)}</span></div>
+  <div class="bar on" data-s="${s}" style="grid-template-columns:130px 1fr 90px"><span>B-trained</span><i data-w="${s}:${(b / MAXM * 100).toFixed(1)}%" style="height:24px"></i><span class="v">${f4(b)}</span></div>`;
+
+/* 參考資料（逐字取自原文文獻列表，保留原文編號） */
+const REFS = {
+  1: 'Gao, Y., Xiong, Y., Gao, X., Jia, K., Pan, J., Bi, Y., Dai, Y., Sun, J., Wang, H.: <i>Retrieval-augmented generation for large language models: A survey</i>. arXiv:2312.10997 (2023).',
+  2: 'Muennighoff, N., Tazi, N., Magne, L., Reimers, N.: <i>MTEB: Massive text embedding benchmark</i>. arXiv:2210.07316 (2022).',
+  3: 'Wang, L., Yang, N., Huang, X., Jiao, B., Yang, L., Jiang, D., Majumder, R., Wei, F.: <i>Text embeddings by weakly-supervised contrastive pre-training</i>. arXiv:2212.03533 (2022).',
+  4: 'Santhanam, K., Khattab, O., Saad-Falcon, J., Potts, C., Zaharia, M.: <i>ColBERTv2: Effective and efficient retrieval via lightweight late interaction</i>. In: Proceedings of the 2022 Conference of the North American Chapter of the Association for Computational Linguistics (NAACL), pp. 3715–3734 (2022).',
+  7: 'Xiao, S., Liu, Z., Zhang, P., Muennighoff, N.: <i>C-Pack: Packaged resources to advance general Chinese embedding</i>. arXiv:2309.07597 (2023).',
+  16: 'Cheng, H., Fang, H., Liu, X., Gao, J.: <i>Task-aware specialization for efficient and robust dense retrieval for open-domain question answering</i>. In: Proceedings of the 61st Annual Meeting of the Association for Computational Linguistics (Volume 2: Short Papers), pp. 1864–1875 (2023).',
+  28: 'Malyi, M., Shek, J., McDonald, A., Biscaya, A.: <i>A comparative benchmark of large language models for labelling wind turbine maintenance logs</i>. arXiv preprint arXiv:2509.06813 (2025).',
+  29: 'Constantinides, C., Lin, S., Patel, D.: <i>Towards building general purpose embedding models for Industry 4.0 agents</i>. arXiv preprint arXiv:2506.12607 (2025).',
+  32: 'Pan, S.J., Yang, Q.: <i>A survey on transfer learning</i>. IEEE Trans. Knowl. Data Eng. 22(10), 1345–1359 (2010).',
+  35: 'Zhang, W., Deng, L., Zhang, L., Wu, D.: <i>A survey on negative transfer</i>. IEEE/CAA J. Autom. Sin. 10(2), 305–329 (2023).',
+  41: 'Chen, J., Xiao, S., Zhang, P., Luo, K., Lian, D., Liu, Z.: <i>BGE M3-Embedding: Multi-lingual, multi-functionality, multi-granularity text embeddings through self-knowledge distillation</i>. arXiv:2402.03216 (2024).',
+  42: 'van den Oord, A., Li, Y., Vinyals, O.: <i>Representation learning with contrastive predictive coding</i>. arXiv:1807.03748 (2018).',
+};
+const refList = (title, ids) => `<div class="lead">${title}</div><ol class="refs">${ids.map(i => `<li><b>[${i}]</b><div>${REFS[i]}</div></li>`).join('')}</ol>`;
+
+const HOWTO = '<div class="howto"><span><b>點擊 / →</b>下一步</span><span><b>←</b>上一步</span><span><b>↑ ↓</b>換頁</span><span><b>F</b>全螢幕</span><span><b>拖曳</b>旋轉 3D</span></div>';
+const CAM0 = { cam: [3.2, -22.5, 14.5], tgt: [1.9, .5, 1.5] };
+const CAMC = { cam: [10.5, -31, 16], tgt: [.9, .8, 3.2] };
+
+const DECK = {
+  title: '風機維修 RAG 系統之非對稱跨來源檢索遷移',
+  stations: ['封面', '研究背景', '實驗設計', '整體結果', '類別分析', '混合協定', '討論', '結論'],
+  slides: [
+
+/* ---------- 1 封面 ---------- */
+{ kind: 'cover', scene: 'emb', sopt: { p: { turb: 1, docs: 1, ba: 1 } }, st: 0, noTag: true, noSay: true,
+  content: `<div class="cv"><div class="cv-k">SCIENTIFIC REPORTS 16, 28939 (2026)</div>
+  <h1 style="font-size:48px">風機維修 RAG 系統之<br><em>非對稱跨來源檢索遷移</em><br>語料語意豐富度的角色</h1>
+  <div class="s" style="font-size:18px;line-height:1.5">Asymmetric cross-source retrieval transfer reveals the role of corpus semantic richness in industrial RAG systems for wind-turbine maintenance</div>
+  <div class="a">Jui-Hung Liu*、Peng-Jen Chen（陳鵬仁）、Jr-Rung Chen<br>國立勤益科技大學 智慧自動化工程系<br><span style="font-size:16px;color:var(--muted)">* 通訊作者　｜　報告人：陳鵬仁　｜　doi:10.1038/s41598-026-59616-2</span></div>
+  ${HOWTO}</div>`,
+  steps: [{ say: '本研究探討：風機維修 RAG 系統的嵌入模型，該用哪一家製造商的文件來微調。', set: { turb: 1, docs: 1, ba: 1 }, ...CAMC, spin: true }] },
+
+/* ---------- 2 研究背景 ---------- */
+{ st: 1, kick: '01 研究背景', title: '研究背景：檢索品質決定工業 RAG 的表現上限',
+  content: `<div class="row grow" style="gap:34px">
+  <div class="col" style="flex:1;gap:18px">
+    ${pt(0, '多品牌風機維運', '全球風電累計裝置容量已超過 <i class="pm">900 GW</i>；維運人員同時面對多家製造商，各有不同的文件體系、術語與程序規範', '0')}
+    ${pt(1, 'RAG 的瓶頸在檢索', '檢索到不相關的內容，再強的 LLM 也無法產生正確答案 [1]；決定檢索品質的核心是<strong>嵌入模型</strong>', '1')}
+    ${pt(2, '冷啟動問題', '專業工業領域裡，目標製造商的高品質訓練資料常常是專有的或稀少的', '2')}
+  </div>
+  <div class="col" style="flex:1.05;gap:16px">
+    <div class="card pain" data-s="3" data-on="3"><div class="n">缺口 1</div><b>只看整體指標</b><span>既有研究多以整體 MRR、NDCG 評估 [2,3]，會掩蓋類別差異。原文舉例：整體 0.75 的模型，可能描述型查詢 0.95、安全程序查詢只有 0.45</span></div>
+    <div class="card pain" data-s="3" data-on="3"><div class="n">缺口 2</div><b>「同品牌資料最好」未經驗證</b><span>「領域相符的訓練資料最佳」的假設 [4]，在多品牌工業文件中尚未被系統性檢驗</span></div>
+    <div class="lead" data-s="4" style="font-size:25px">研究問題：嵌入模型該用<em>目標品牌自己的資料</em>微調，還是另有更好的來源？</div>
+  </div></div>`,
+  steps: [
+    { say: '風電累計裝置容量已超過 900 GW，維運人員要同時處理多家製造商的文件。' },
+    { say: 'RAG 系統裡，檢索不到對的內容，生成再強也沒用，所以我們聚焦嵌入模型。' },
+    { say: '問題是：目標品牌的高品質訓練資料，往往是專有的或很少。' },
+    { say: '既有研究只看整體指標，也沒有檢驗「同品牌資料最好」這個假設。' },
+    { say: '所以我們要回答：嵌入模型該用哪一家的資料來微調？' },
+  ] },
+
+/* ---------- 3 研究問題（emb 3D） ---------- */
+{ st: 1, kick: '01 研究背景', title: '研究問題：用別家品牌的資料訓練會更好嗎？', scene: 'emb',
+  sopt: { lab: { ba: { s: '跨品牌遷移：效果如何？' }, ab: { s: '反方向：結果對稱嗎？' } } },
+  content: `${pt(0, '兩家製造商的語料', '<strong>A</strong>：英文單語手冊（2.0 MW 平台）；<strong>B</strong>：中英雙語手冊（5 MW 平台），程序描述更詳盡、術語更多樣', '0')}
+  ${pt(1, '檢索怎麼運作', '查詢與文件 chunk 都轉成向量，以 cosine 相似度取回最相近的 top-k', '1')}
+  ${pt(2, '遷移方向', '用 B 微調、在 A 的測試集評估；反過來用 A 微調、在 B 評估，兩個方向是否對稱？', '2')}
+  <div class="card" data-s="3" data-on="3" style="gap:4px;padding:14px 18px"><div class="n">四項貢獻</div><span style="font-size:20px;line-height:1.6">① 非對稱遷移的系統性實證　② 七類語意分類的細緻評估<br>③ 可操作的部署準則　④ 目標資料稀少時的跨來源設計思路</span></div>`,
+  param: LG(['A', 'B', 'q', 'pos', 'neg']) + EMB_NOTE,
+  steps: [
+    { say: '我們有兩家製造商的文件：A 是英文單語，B 是中英雙語。', ...CAM0, lab: ['A', 'B'] },
+    { say: '檢索時，查詢與文件都變成向量，用 cosine 相似度取最近的幾筆。', set: { q: 1 }, cam: [-.6, -16.5, 10.5], tgt: [-2.2, -1.3, 2.5], lab: ['q', 'A'] },
+    { say: '關鍵問題：用 B 訓練去測 A，和反過來用 A 訓練去測 B，結果一樣嗎？', set: { ba: 1, ab: 1 }, ...CAM0, lab: ['ba', 'ab'] },
+    { say: '這篇論文有四項貢獻，最核心的是非對稱遷移的實證。', set: { ba: 1, ab: 1 }, ...CAM0, lab: ['A', 'B'] },
+  ] },
+
+/* ---------- 4 RAG 架構（Fig. 1） ---------- */
+{ st: 2, kick: '02 實驗設計', title: 'RAG 架構：本研究只改變嵌入模型',
+  content: `<div class="row grow" style="gap:30px">
+  ${fig(IMG.fig1, '<b>Fig. 1</b>：風機技術文件的 RAG 系統架構；左側紅框（Embedding）為本研究焦點', 0, 'flex:1.3')}
+  <div class="col" style="flex:.85;gap:16px">
+    ${pt(0, '三個階段', '① 嵌入：查詢轉成稠密向量<br>② 檢索：向量資料庫（FAISS）以 cosine 相似度取 top-k<br>③ 生成：LLM 依檢索內容產生答案', '0')}
+    ${pt(1, '研究焦點：嵌入模型', '比較架構大小、是否微調、用哪一家的語料微調；其餘流程固定', '1')}
+    ${pt(2, '文件前處理一致', '每個 chunk 最多 <i class="pm">512</i> tokens、重疊 <i class="pm">50</i> tokens；附段落類型、語言、製造商等 metadata', '2')}
+  </div></div>`,
+  steps: [
+    { say: 'Fig. 1 是系統架構：嵌入、檢索、生成三個階段。' },
+    { say: '我們只改變嵌入模型，因為它決定檢索品質，其他流程都固定。' },
+    { say: '所有文件用同樣的分塊方式：最多 512 tokens，重疊 50 tokens。' },
+  ] },
+
+/* ---------- 5 語料與測試集 ---------- */
+{ st: 2, kick: '02 實驗設計', title: '四家製造商：三個訓練語料、四個測試集',
+  content: `<table class="tb tight" style="font-size:20px">
+    <tr><th>製造商</th><th>文件語言</th><th>機型平台</th><th>訓練資料</th><th>測試集</th><th>在本研究的角色</th></tr>
+    <tr data-on="0"><td><b>A</b></td><td>英文</td><td>2.0 MW</td><td class="n">1,247 chunks</td><td>Test A：110 題</td><td>同品牌（domain-matched）</td></tr>
+    <tr data-s="1" data-on="1"><td><b>B</b></td><td>中文–英文雙語</td><td>5 MW</td><td class="n">1,683 chunks</td><td>Test B：116 題</td><td>跨品牌來源</td></tr>
+    <tr data-s="2" data-on="2"><td><b>C</b></td><td>丹麥文–英文</td><td>舊型變槳距 V 系列</td><td class="n">180 對</td><td>Test C：86 對（本研究未分析）</td><td>第二個跨品牌參考（4.5 節）</td></tr>
+    <tr data-s="2" data-on="2"><td><b>D</b></td><td>德文–英文</td><td>原文未載</td><td>不參與任何微調</td><td>Test D：99 對</td><td>未見過製造商的零樣本評估</td></tr>
+  </table>
+  <div class="row" style="gap:24px">
+    ${pt(1, 'B 的語料特性', '雙語呈現、程序細節更完整、術語更多樣；C 含大量丹麥專有術語（如 Hjælpeforsyning「輔助電源」）', '1')}
+    ${pt(3, '專家標註的評估基準', '每一題由人工指定七類語意類別之一，作為類別層級分析的基礎', '3')}
+  </div>
+  <div class="note" data-s="3">論文報告值：基準共 <b>220</b> 題專家標註問答；但 Test A 110 題 + Test B 116 = 226 題（依論文數值計算），原文未說明差異。</div>`,
+  steps: [
+    { say: 'A 是英文手冊、1,247 個 chunk，是同品牌訓練的對照。' },
+    { say: 'B 是中英雙語手冊、1,683 個 chunk，程序與術語都更豐富。' },
+    { say: '後續擴充實驗再加入丹麥文的 C，以及完全不參與訓練的第四家 D。' },
+    { say: '測試題都經專家標註語意類別；題數的加總和原文寫的 220 題略有出入。' },
+  ] },
+
+/* ---------- 6 語料豐富度 ---------- */
+{ st: 2, kick: '02 實驗設計', title: '語料豐富度：三個可分離的面向，不是單一指標',
+  content: `<div class="row grow" style="gap:34px">
+  <div class="col" style="flex:1;gap:14px">
+    ${pt(0, '獨立量測，避免循環論證', '豐富度指標的計算完全不參考檢索結果（Supplementary Table S1）', '0')}
+    ${pt(1, '① 單語詞彙密度：A 不輸 B', '', '1')}
+    <table class="tb tight" data-s="1" style="font-size:20px">
+      <tr><th>英文子語料</th><th>語料 A</th><th>語料 B（英文部分）</th></tr>
+      <tr><td>MATTR（500-token 視窗）</td><td class="n" data-on="1">0.475</td><td class="n">0.412</td></tr>
+      <tr><td>MTLD</td><td class="n" data-on="1">63.2</td><td class="n">33.9</td></tr>
+      <tr><td>hapax 比例</td><td class="n" data-on="1">0.52</td><td class="n">0.36</td></tr>
+    </table>
+  </div>
+  <div class="col" style="flex:1;gap:14px">
+    ${pt(2, '② 原始資料量：B 遠多於 A', '', '2')}
+    <div class="bars" data-s="2" style="gap:12px">
+      <div class="bar" style="grid-template-columns:120px 1fr 150px"><span>語料 A</span><i data-w="2:${(9 / 36 * 100).toFixed(1)}%" style="background:#9fb6c9;height:28px"></i><span class="v">≈ 9k tokens</span></div>
+      <div class="bar on" style="grid-template-columns:120px 1fr 150px"><span>語料 B</span><i data-w="2:100%" style="height:28px"></i><span class="v">≈ 36k tokens</span></div>
+    </div>
+    <div class="note" data-s="2">B 為中英合計；長條長度依兩者 token 數比例繪製</div>
+    ${pt(3, '③ 跨語言廣度：B 多了中文', 'B 另含約 <i class="pm">23k</i> 中文 tokens，可由多語 BGE-M3 利用；兩語料的英文詞彙 Jaccard 重疊只有 <i class="pm">0.23</i>', '3')}
+    <div class="warn" data-s="4">A、B 同時在語料量、雙語、平台複雜度（2 MW vs. 5 MW）與文件風格上不同，本研究<b>無法分離</b>哪一個面向才是原因。</div>
+  </div></div>`,
+  steps: [
+    { say: '為了避免循環論證，我們用不依賴檢索結果的指標來描述語料。' },
+    { say: '只看英文的詞彙多樣性，A 其實不輸 B：MATTR、MTLD、hapax 都比較高。' },
+    { say: '但在資料量上，B 約 36k tokens，A 只有約 9k。' },
+    { say: 'B 還多了約 23k 中文 tokens，兩者英文詞彙重疊只有 0.23。' },
+    { say: '因為兩家同時有多項差異，這裡不能把結果歸因到單一因素。' },
+  ] },
+
+/* ---------- 7 七類語意分類 ---------- */
+{ st: 2, kick: '02 實驗設計', title: '七類語意分類：依 Baseline MRR 分成三個難度',
+  content: `<table class="tb tight" style="font-size:20px">
+    <tr><th>難度</th><th>類別</th><th>範例查詢（原文例句）</th><th>Baseline MRR</th></tr>
+    ${[[0, '易', 'Explanation 說明', '「pitch 系統的用途是什麼？」', 0], [0, '易', 'Fault Diagnosis 故障診斷', '「錯誤碼 E047 的原因是什麼？」', 1],
+       [1, '中', 'Operation Control 操作控制', '「如何啟動緊急停機？」', 2], [1, '中', 'Equipment Hardware 設備硬體', '「轉子直徑是多少？」', 3],
+       [1, '中', 'Summary Integration 摘要整合', '「彙整年度保養排程」', 4], [1, '中', 'Comparative Analysis 比較分析', '「比較併網與孤島模式運轉」', 5],
+       [2, '難', 'Safety Protection 安全保護', '「超速保護的門檻值是多少？」', 6]]
+      .map(([s, d, c, q, i]) => `<tr data-on="${s}"><td><span class="chip${s === 2 ? ' a' : ''}">${d}</span></td><td><b>${c}</b></td><td>${q}</td><td class="n">${f4(CAT[i][2])}</td></tr>`).join('')}
+  </table>
+  <div class="row" style="gap:24px;align-items:flex-start">
+    <div class="note" data-s="0" style="flex:1">分級門檻（論文定義）：易 MRR &gt; 0.79；中 0.73–0.76；難 &lt; 0.53。Baseline MRR 為多語架構（BGE-M3）未微調時在 Test A 的類別 MRR（表 2）。</div>
+    <div class="lead" data-s="3" style="flex:1;font-size:24px">分級用來判斷：哪些查詢類型<em>值得投入微調</em>，哪些用預訓練模型就夠</div>
+  </div>`,
+  steps: [
+    { say: '每一題被指定到七類之一；說明和故障診斷，未微調就有 0.79 以上。' },
+    { say: '操作控制、設備硬體、摘要整合、比較分析屬中等，約 0.73 到 0.76。' },
+    { say: '最難的是安全保護，Baseline MRR 只有 0.5285。' },
+    { say: '這個分級讓我們判斷，微調資源應該放在哪些查詢類型。' },
+  ] },
+
+/* ---------- 8 3×4 因子設計（Fig. 2） ---------- */
+{ st: 2, kick: '02 實驗設計', title: '3×4 因子設計：三種架構 × 四種訓練設定',
+  content: `<div class="row grow" style="gap:28px">
+  ${fig(IMG.fig2, '<b>Fig. 2</b>：3×4 因子實驗設計（12 組模型 × 2 個測試集 = 24 組實驗）', 0, 'flex:1.12')}
+  <div class="col" style="flex:.88;gap:13px">
+    ${pt(0, '三種架構', '', '0')}
+    <table class="tb tight" data-s="0" style="font-size:18px">
+      <tr><th>架構</th><th>大小</th><th>結構</th></tr>
+      <tr><td>Small</td><td class="n">91 MB</td><td>6 層、384 維、12 heads（蒸餾型）</td></tr>
+      <tr><td>Base</td><td class="n">390 MB</td><td>12 層、768 維、12 heads</td></tr>
+      <tr data-on="0"><td>Multilingual</td><td class="n">2.1 GB</td><td>BGE-M3 [41]：12 層、1024 維、100+ 語言</td></tr>
+    </table>
+    ${pt(1, '四種訓練設定', 'Baseline：未微調的 BGE [7]；A-trained：同品牌；B-trained：跨品牌；Multi-brand：A、B 直接串接（約 43%／57%）', '1')}
+    ${pt(2, '控制變因', '所有架構使用相同的訓練程序與超參數', '2')}
+    <div class="note" data-s="3">4.5 節另加 C-trained 與四種混合協定（balanced、reweight、quality-aware、diversity-aware），改以 Test D 評估。</div>
+  </div></div>`,
+  steps: [
+    { say: '三種架構從 91 MB 的 Small 到 2.1 GB 的多語模型 BGE-M3。' },
+    { say: '四種訓練設定：不微調、用 A、用 B、以及 A 加 B 直接串接。' },
+    { say: '所有設定用相同的訓練程序，才能把架構效應和訓練效應分開。' },
+    { say: '後面的穩健性實驗，再加入 C 與四種混合協定。' },
+  ] },
+
+/* ---------- 9 訓練與評估 ---------- */
+{ st: 2, kick: '02 實驗設計', title: '訓練與評估：InfoNCE 對比學習，以 MRR 為主要指標',
+  content: `<div class="row grow" style="gap:34px">
+  <div class="col" style="flex:1.05;gap:13px">
+    ${pt(0, 'InfoNCE 對比損失 [42]', '', '0')}
+    <div class="eq" data-s="0" style="font-size:24px">L = −log [ e<sup>sim(q,d⁺)/τ</sup> ／ ( e<sup>sim(q,d⁺)/τ</sup> + Σ<sub>i=1</sub><sup>N</sup> e<sup>sim(q,d<sub>i</sub>⁻)/τ</sup> ) ]<small>q：查詢；d⁺：相關文件；d<sub>i</sub>⁻：不相關文件；sim：cosine 相似度；τ：溫度</small></div>
+    ${pt(1, '所有設定使用相同超參數', '', '1')}
+    <table class="tb tight" data-s="1" style="font-size:19px">
+      <tr><td>學習率</td><td class="n">2×10⁻⁵，前 10% steps 線性 warmup</td></tr>
+      <tr><td>Batch size</td><td class="n">32（梯度累積後有效 256）</td></tr>
+      <tr><td>Epochs</td><td class="n">10，early stopping patience = 3</td></tr>
+      <tr><td>困難負例</td><td class="n">每個正例 7 個，BM25 預排序</td></tr>
+      <tr><td>溫度 τ</td><td class="n">0.05</td></tr>
+    </table>
+  </div>
+  <div class="col" style="flex:.95;gap:13px">
+    ${pt(2, 'MRR：主要指標', '', '2')}
+    <div class="eq" data-s="2" style="font-size:26px">MRR = (1 / |Q|) Σ<sub>i=1</sub><sup>|Q|</sup> 1 / rank<sub>i</sub><small>rank<sub>i</sub>：第一個相關文件的名次；RAG 通常只用排名第一的文件生成答案</small></div>
+    ${pt(3, '其他指標與統計', 'Recall@1／3／5、類別 MRR；配對 t 檢定（α = 0.05）、Cohen&#39;s d、bootstrap 信賴區間（10,000 次重抽）', '3')}
+    <div class="eq" data-s="4" style="font-size:24px;white-space:nowrap">相對改善 = (MRR<sub>cross</sub> − MRR<sub>matched</sub>) ／ MRR<sub>matched</sub> × 100%<small>cross：cross-brand（跨品牌訓練）；matched：domain-matched（同品牌訓練）</small></div>
+    <div class="note" data-s="4">BGE-M3 微調不加語言標記、語言專用 adapter 或語言平衡取樣。</div>
+  </div></div>`,
+  steps: [
+    { say: '微調用 InfoNCE 對比損失：拉近查詢和相關文件，推開不相關文件。' },
+    { say: '所有設定都用相同的超參數，困難負例用 BM25 預先挑選。' },
+    { say: '主要指標是 MRR，看第一個相關文件排在第幾名。' },
+    { say: '另外報告 Recall@k、類別 MRR，並做配對 t 檢定與效果量。' },
+    { say: '跨品牌的相對改善，以同品牌模型的 MRR 為分母計算。' },
+  ] },
+
+/* ---------- 10 Test A 整體結果（表 1、Fig. 3） ---------- */
+{ st: 3, kick: '03 整體結果', title: 'Test A 整體結果：B-trained 在三種架構都最好',
+  content: `<div class="row grow" style="gap:28px">
+  <table class="tb" style="font-size:16.5px;flex:.95;align-self:flex-start">
+    <tr><th>表 1　Test A</th><th>Baseline</th><th>A-trained</th><th data-on="1-3">B-trained</th><th>Multi-brand</th></tr>
+    ${T1.map(([n, rows]) => `<tr><td colspan="5" style="background:#f2f6f3;font-weight:700;padding:3px 12px">${n}</td></tr>` + rows.map(r => `<tr><td style="padding:2px 12px">${r[0]}</td>${r.slice(1).map((v, j) => `<td class="n" style="padding:2px 12px"${j === 2 ? ' data-on="1-3"' : ''}>${f4(v)}</td>`).join('')}</tr>`).join('')).join('')}
+  </table>
+  <div class="col" style="flex:1.05;gap:14px">
+    ${fig(IMG.fig3, '<b>Fig. 3</b>：整體 MRR 比較。左：Test A 三種架構；右：Test B 多語架構', 2)}
+    <div class="warn" data-s="3" style="font-size:19px">表 1 註：B-trained 顯著優於同品牌 A-trained（paired t-test：t(109) = 4.73，p &lt; 0.001，Cohen&#39;s d = 0.64，95% CI [0.062, 0.116]）</div>
+  </div></div>`,
+  steps: [
+    { say: '表 1 是 Test A，也就是 A 品牌自己的測試集。' },
+    { say: '在三種架構、四個指標上，用 B 訓練的模型都是最好的。' },
+    { say: 'Fig. 3 左邊可以看到，綠色的 B-trained 都高過 A-trained。' },
+    { say: '配對 t 檢定顯著，效果量 0.64，屬於中等以上。' },
+  ] },
+
+/* ---------- 11 改善幅度與架構比較 ---------- */
+{ st: 3, kick: '03 整體結果', title: '跨來源勝過同品牌：多語架構的優勢最大（+12.7%）',
+  content: `<div class="row grow" style="gap:40px">
+  <div class="col" style="flex:1.1;justify-content:center;gap:6px">
+    <div class="lead" style="margin-bottom:4px;font-size:24px">Test A 的 MRR：A-trained vs. B-trained</div>
+    <div class="bars" style="gap:8px">${ARCH.map(([n, a, b], i) => pairBars(n, a, b, i === 2 ? 1 : 0)).join('')}</div>
+    <div class="note" data-s="1">百分比依表 1 計算：(B-trained − A-trained) ／ A-trained；長條長度＝MRR ／ 最大值</div>
+  </div>
+  <div class="col" style="flex:.9;justify-content:center;gap:16px">
+    ${pt(1, '多語架構的遷移最強', '多語預訓練可能學到較不依賴特定語言型式的表徵（論文推論）', '1')}
+    ${pt(2, 'Small 達多語架構 94% 的表現', `Small（91 MB）比多語模型（2.1 GB）小約 23 倍，B-trained MRR <i class="pm">0.7456</i> vs. <i class="pm">0.7902</i>（${(ARCH[0][2] / ARCH[2][2] * 100).toFixed(1)}%，依表 1 計算）`, '2')}
+    ${pt(3, '模型容量對難題最重要', 'Safety Protection：Small 0.6891 vs. 多語 0.7833（差 13.7%）；Explanation 只差 1.2%（0.9333 vs. 0.9444）', '3')}
+  </div></div>`,
+  steps: [
+    { say: 'Small 和 Base 架構上，B-trained 比 A-trained 分別高 8.2% 和 8.7%。' },
+    { say: '多語架構最明顯：0.7012 提升到 0.7902，高出 12.7%。' },
+    { say: 'Small 只有 91 MB，卻有多語模型約 94% 的表現，適合邊緣部署。' },
+    { say: '大模型的價值主要在難的類別，例如安全保護。' },
+  ] },
+
+/* ---------- 12 Test B 不對稱（emb 3D、表 3） ---------- */
+{ st: 3, kick: '03 整體結果', title: 'Test B：反方向遷移為負，形成不對稱', scene: 'emb',
+  ro: [
+    { l: 'Test A｜A-trained', f: () => '0.7012', u: '' },
+    { l: 'Test A｜B-trained', f: () => '0.7902', u: '', hi: true },
+    { l: 'Test B｜Baseline', f: () => '0.6823', u: '' },
+    { l: 'Test B｜A-trained', f: () => '0.6234', u: '' },
+  ],
+  content: `<table class="tb tight" style="font-size:19px">
+    <tr><th>表 3　Test B（多語）</th><th>MRR</th><th>Recall@1</th><th>Recall@3</th><th>Recall@5</th></tr>
+    ${T3.map(r => `<tr${r[0] === 'A-trained' ? ' data-on="1"' : r[0] === 'B-trained' ? ' data-on="3"' : ''}><td>${r[0]}</td>${r.slice(1).map(v => `<td class="n">${f4(v)}</td>`).join('')}</tr>`).join('')}
+  </table>
+  ${pt(1, 'A → B：負遷移', `A-trained MRR 0.6234，比未微調的 Baseline 0.6823 還低（${sg(pct(T3[1][1], T3[0][1]))}，依表 3 計算）`, '1')}
+  ${pt(2, 'B → A：正遷移', 'Test A 上 B-trained 0.7902 高於同品牌 A-trained 0.7012', '2')}
+  ${pt(3, '串接不如單一來源', 'Multi-brand 在 Test B 為 0.7445，仍低於 B-trained 0.8156', '3')}`,
+  param: LG(['A', 'B', 'pos', 'neg']) + '<div style="margin-top:4px">箭頭＝以某語料微調，在另一家測試集評估；讀數為多語架構 MRR（表 1、表 3）；點雲為示意。</div>',
+  steps: [
+    { say: '表 3 是多語架構在 B 自己測試集上的結果。', ...CAM0, lab: ['A', 'B'] },
+    { say: '用 A 訓練去測 B，MRR 0.6234，比完全不微調還低，這是負遷移。', set: { ab: 1 }, ...CAM0, lab: ['ab'] },
+    { say: '反方向，用 B 訓練去測 A，卻是正遷移：0.7012 提升到 0.7902。', set: { ab: 1, ba: 1 }, ...CAM0, lab: ['ba', 'ab'] },
+    { say: 'A、B 直接串接的效果介於兩者之間，沒能保留 B 的優勢。', set: { ab: 1, ba: 1 }, cam: [4, -18, 15], tgt: [-.8, -.4, 2.4], lab: ['ba', 'ab'] },
+  ] },
+
+/* ---------- 13 類別層級（表 2、Fig. 4） ---------- */
+{ st: 4, kick: '04 類別分析', title: '類別層級：差異集中在 Safety Protection',
+  content: `<div class="row grow" style="gap:26px">
+  <div class="col" style="flex:1.15;gap:10px">
+    <table class="tb tight" style="font-size:18px">
+      <tr><th>表 2　Test A（多語）</th><th>Baseline</th><th>A-trained</th><th>B-trained</th><th>Multi-brand</th><th>Δ Baseline→B</th></tr>
+      ${CAT.map(([e, z, b0, a, b, m]) => `<tr${e === 'Safety Protection' ? ' data-on="1-3"' : e === 'Explanation' ? ' data-on="3"' : ''}><td><b>${e}</b><br><span style="font-size:15px;color:var(--muted)">${z}</span></td>${[b0, a, b, m].map(v => `<td class="n">${f4(v)}</td>`).join('')}<td class="n">${sg(pct(b, b0))}</td></tr>`).join('')}
+    </table>
+    <div class="note" data-s="1">Δ＝(B-trained − Baseline) ／ Baseline，依表 2 計算，與原文表列值一致</div>
+  </div>
+  ${fig(IMG.fig4, '<b>Fig. 4</b>：多語架構在 Test A 的類別 MRR 雷達圖', 2, 'flex:.85')}
+  </div>`,
+  steps: [
+    { say: '把整體 MRR 拆成七個類別，差異就清楚了。' },
+    { say: '安全保護從 0.5285 提升到 0.7833，相對 Baseline 高 48.2%。' },
+    { say: '雷達圖上，綠色的 B-trained 在安全保護明顯向外擴張。' },
+    { say: '說明類三種模型都在 0.91 到 0.95，描述型查詢不微調就夠。' },
+  ] },
+
+/* ---------- 14 Fig. 5：+48.2% 與負遷移 ---------- */
+{ st: 4, kick: '04 類別分析', title: 'Safety +48.2%；同品牌訓練反而在部分類別負遷移',
+  content: `<div class="row grow" style="gap:28px">
+  ${fig(IMG.fig5, '<b>Fig. 5</b>：各類別相對 Baseline 的 MRR 變化（%），紅：A-trained、綠：B-trained', 0, 'flex:1.3')}
+  <div class="col" style="flex:.9;gap:14px">
+    ${pt(0, '安全查詢獲益最大', 'B-trained 0.7833 vs. Baseline 0.5285（+48.2%）', '0')}
+    ${pt(1, '描述型查詢不需微調', 'Explanation：Baseline 已有 0.9444，B-trained 無提升', '1')}
+    ${pt(2, 'A-trained 的負遷移', 'Equipment Hardware 0.5476（−25.5%）、Fault Diagnosis 0.6311（−20.8%）；可能過度擬合品牌特定術語與零件代號', '2')}
+    <div class="warn" data-s="3" style="font-size:18px">每類只有約 5–21 題。Test A 的 Safety Protection n = 15，檢定力有限；達 power 0.91 的是 Test B 的對應結果（n = 21：A-trained 0.455 vs. Baseline 0.682）。EH、FD 的負遷移只屬提示性（power ≈ 0.65、0.55）。</div>
+  </div></div>
+  <div class="note" data-s="3">摘要把「n = 21、power 0.91」寫在 +48.2% 旁，與 4.2 節（n = 15）不一致；以上依內文 4.2、5.3 節。</div>`,
+  steps: [
+    { say: 'Fig. 5 把每一類相對 Baseline 的變化畫出來，安全保護提升 48.2%。' },
+    { say: '說明類已經很高，微調沒有再提升，資源應該放在程序型類別。' },
+    { say: '更意外的是，用同品牌 A 訓練，設備硬體和故障診斷反而下降 20% 以上。' },
+    { say: '但要注意，每一類的題數很少，多數類別的結果只能當作提示。' },
+  ] },
+
+/* ---------- 15 Test D 混合協定（表 4） ---------- */
+{ st: 5, kick: '05 混合協定', title: 'Test D 零樣本：沒有混合協定勝過最佳單一品牌',
+  content: `<table class="tb tight" style="font-size:18px">
+    <tr><th>群組</th><th>設定</th><th>n_train</th><th>MRR（mean ± std）</th><th>Hit@1</th><th>Δ vs. no-train</th></tr>
+    ${T4.map((r, i) => `<tr${i >= 1 && i <= 3 ? ` data-s="1"` : i >= 4 ? ` data-s="2"` : ''}${i === 3 ? ' data-on="1-4"' : i === 7 || i === 8 ? ' data-on="3"' : ''}><td><b>${r[0]}</b></td><td>${r[1]}</td><td class="n">${r[2]}</td><td class="n">${r[3]}${r[4] ? ' ± ' + r[4] : ''}</td><td class="n">${r[5]}</td><td class="n">${r[6]}</td></tr>`).join('')}
+  </table>
+  <div class="row" style="gap:24px;align-items:flex-start">
+    <div class="note" data-s="0" style="flex:1">4.5 節：Base 架構（BGE-base-zh-v1.5）、3 個隨機種子；Test D 99 題來自第四家製造商，其文件不在任何訓練語料中。Δ 為論文報告值，依 MRR 驗算一致；Hit@1 原文為約略值。</div>
+    <div class="lead" data-s="4" style="flex:1;font-size:23px">B only 只用 <em>180 對</em>，卻與最佳混合協定在統計上無法區分</div>
+  </div>`,
+  steps: [
+    { say: '為了檢驗穩健性，我們在完全沒見過的第四家製造商 D 上做零樣本測試。' },
+    { say: '單一品牌裡，B only 最好，MRR 0.6645，遠高於 A only 的 0.5515。' },
+    { say: '接著比較五種三品牌混合協定，從簡單串接到 K-means 多樣性取樣。' },
+    { say: '前三名 reweight、B only、diversity 的差距，都在標準差之內。' },
+    { say: '換句話說，B 只用 180 對資料，就和最好的混合策略一樣好。' },
+  ] },
+
+/* ---------- 16 稀釋效應與零樣本泛化（Fig. 6） ---------- */
+{ st: 5, kick: '05 混合協定', title: '稀釋效應來自混合本身；B 語料的零樣本 MRR 翻倍',
+  content: `<div class="row grow" style="gap:28px">
+  ${fig(IMG.fig6, '<b>Fig. 6</b>：Test D 零樣本 MRR（平均 ± 標準差，3 個種子）；虛線為 Brand B only', 0, 'flex:1.25')}
+  <div class="col" style="flex:.95;gap:13px">
+    ${pt(0, '修正先前說法', 'reweight、diversity 可把表現拉回與 B only 統計上無法區分的水準；稀釋不是 naive 串接獨有', '0')}
+    ${pt(1, '更強的結論', '五種協定都沒有顯著超過最強的單一品牌微調：混合只能減少損失，無法超越', '1')}
+    ${pt(2, 'Quality-aware 最差（0.6193）', '依 Baseline 相似度刪掉的低相似度配對，可能正是有用的困難樣本', '2')}
+    <div class="row" data-s="3" style="align-items:center;gap:18px"><div class="big" style="font-size:58px">${sg(pct(0.6645, 0.3250))}</div><div style="font-size:20px;line-height:1.45">B only vs. no-train<br>0.6645 vs. 0.3250（依表 4 計算）</div></div>
+    <div class="note" data-s="3">前三名差距（依表 4 計算）：reweight − B only = ${(0.6691 - 0.6645).toFixed(4)}、B only − diversity = ${(0.6645 - 0.6637).toFixed(4)}、reweight − diversity = ${(0.6691 - 0.6637).toFixed(4)}；論文寫「配對差 ≤ 0.005」，皆小於各自標準差</div>
+  </div></div>`,
+  steps: [
+    { say: 'Fig. 6 讓我們修正先前的說法：不是只有直接串接會稀釋效果。' },
+    { say: '五種混合協定都沒有顯著超過 B only，混合最多只能減少損失。' },
+    { say: '用相似度過濾的 quality-aware 反而最差，可能刪掉了有用的困難樣本。' },
+    { say: '零樣本下，B only 的 MRR 是未微調的兩倍，比同語料內的 12.7% 更明顯。' },
+  ] },
+
+/* ---------- 17 語意豐富度假說（emb 3D） ---------- */
+{ st: 6, kick: '06 討論', title: '語意豐富度：多維度，且相對於目標分佈', scene: 'emb', sopt: { p: { C: 1, D: 1 }, lab: { B: { dx: -30, dy: -105 }, D: { dx: 40, dy: -30 } } },
+  ro: [
+    { l: 'Test D｜B only', f: () => '0.6645', u: '', hi: true },
+    { l: 'Test D｜A only', f: () => '0.5515', u: '' },
+    { l: 'Test D｜C only', f: () => '0.5298', u: '' },
+    { l: 'Test D｜no-train', f: () => '0.3250', u: '' },
+  ],
+  content: `${pt(0, '語料量不是關鍵', `B only（180 對）比 A only（387 對）高 ${sg(pct(0.6645, 0.5515)).slice(1)}（0.6645 vs. 0.5515，依表 4 計算）`, '0')}
+  ${pt(1, '只有雙語也不夠', 'C 同樣是雙語、同樣 180 對，卻是最差的單一品牌（0.5298）', '1')}
+  ${pt(2, '與目標的重疊才是關鍵（論文推論）', 'B 的技術詞彙、英文 ISO 代碼與 Test D 交集較多；C 的丹麥專有術語（如 Sikkerhedsregler）難以遷移', '2')}
+  <div class="lead" data-s="3" style="font-size:23px">豐富度要<em>相對於下游評估分佈</em>來定義，不是語料本身的固有屬性</div>
+  <div class="warn" data-s="4" style="font-size:18px">A、B 同時在多個軸上不同；這是重新界定「豐富度」的可檢驗主張，不是因果證明。</div>`,
+  param: LG(['A', 'B', 'C', 'D']) + '<div style="margin-top:4px">箭頭＝單一語料微調 → Test D 零樣本（讀數取自表 4）；點雲的重疊程度為論文推論的示意。</div>',
+  steps: [
+    { say: '第四家 D 的測試集，完全沒有參與任何訓練。', cam: [3, -21.5, 15.5], tgt: [1.6, .6, 1.6], lab: ['C', 'D'] },
+    { say: '用 A 的 387 對訓練，反而不如 B 的 180 對，語料量不是關鍵。', set: { C: 1, D: 1, ad: 1, bd: 1 }, cam: [3, -21.5, 15.5], tgt: [1.6, .6, 1.6], lab: ['ad', 'bd'] },
+    { say: '丹麥文的 C 同樣是雙語、同樣 180 對，結果卻最差。', set: { C: 1, D: 1, ad: 1, bd: 1, cd: 1 }, cam: [10, -16, 12], tgt: [3.4, 0, 2], lab: ['cd', 'bd'] },
+    { say: '所以豐富度要看和目標文件的重疊，而不是語料本身有多豐富。', set: { C: 1, D: 1, ad: 1, bd: 1, cd: 1 }, cam: [3, -21.5, 15.5], tgt: [1.6, .6, 1.6], lab: ['B', 'D'] },
+    { say: '這是一個可以檢驗的主張，不是因果證明。', set: { C: 1, D: 1, ad: 1, bd: 1, cd: 1 }, cam: [3, -21.5, 15.5], tgt: [1.6, .6, 1.6], lab: ['A', 'B', 'C', 'D'] },
+  ] },
+
+/* ---------- 18 部署準則 ---------- */
+{ st: 6, kick: '06 討論', title: '部署準則：選資料、配資源、用混合檢索',
+  content: `<div class="cards grow" style="grid-template-columns:repeat(3,1fr);grid-template-rows:1fr 1fr;gap:18px">
+    <div class="card" data-s="0" data-on="0"><div class="n">01　訓練資料選擇</div><b>語意多樣性優先於嚴格的領域相符</b><span>雙語、程序詳盡、術語多樣的語料更能預測檢索表現；但需保有足夠的目標詞彙重疊，套用前應在自己的場景驗證</span></div>
+    <div class="card" data-s="1" data-on="1"><div class="n">02　微調資源配置</div><b>先投資程序型類別</b><span>Safety Protection +48%、Operation Control +17%、Summary Integration +17%；描述型 Explanation +0.6%（5.2 節論文報告值，見註）</span></div>
+    <div class="card" data-s="2" data-on="2"><div class="n">03　多來源訓練</div><b>直接串接會稀釋優勢</b><span>必須混合時，reweight 或 diversity-aware 可減少損失，但不會超過最佳單一品牌</span></div>
+    <div class="card" data-s="3" data-on="3"><div class="n">04　硬體代號查詢</div><b>語意檢索＋BM25 混合架構</b><span>含英數零件代號的查詢（如「bearing SKF-23156」）在所有模型都偏低，MRR 0.52–0.78（論文報告值）</span></div>
+    <div class="card" data-s="4" data-on="4"><div class="n">05　邊緣部署</div><b>小模型也夠用</b><span>Small（91 MB）有多語模型約 94% 的表現，適合連線受限的離岸風場</span></div>
+    <div class="card" data-s="5" style="background:#f7f9f8"><div class="n" style="color:var(--muted)">註：與表 2 的差異</div><span style="font-size:17px">表 2 中 B-trained 相對 Baseline：Operation Control ${sg(pct(CAT[2][4], CAT[2][2]))}、Summary Integration ${sg(pct(CAT[4][4], CAT[4][2]))}、Explanation ${sg(pct(CAT[0][4], CAT[0][2]))}；02 卡的 +17%、+0.6% 與表 A1 相同，但與表 2 該欄不同。表 2 Multi-brand 的 Equipment Hardware 為 0.5109，低於 04 卡的 0.52。</span></div>
+  </div>`,
+  steps: [
+    { say: '第一，選訓練資料時，語意多樣性比領域相符更重要，但要和目標有重疊。' },
+    { say: '第二，微調資源優先放在安全、操作這類程序型查詢。' },
+    { say: '第三，多品牌資料不要直接串接；混合只能減少損失。' },
+    { say: '第四，零件代號這類查詢，要搭配 BM25 這種詞彙比對。' },
+    { say: '第五，小模型就有九成以上的表現，適合離岸風場的邊緣部署。' },
+    { say: '最後提醒，原文第 5.2 節的部分百分比和表 2 不同，我們照原文標示。' },
+  ] },
+
+/* ---------- 19 研究限制 ---------- */
+{ st: 6, kick: '06 討論', title: '研究限制：結論只適用於本研究的實驗設定',
+  content: `<div class="row grow" style="gap:30px">
+  <div class="col" style="gap:14px">
+    <div class="pt pain" data-s="0" data-on="0"><b>製造商與領域有限</b><span>主實驗只有兩家風機製造商；風機文件有其安全程序與標準化術語，未必適用化工、航太等領域</span></div>
+    <div class="pt pain" data-s="1" data-on="1"><b>基準規模與類別檢定力</b><span>論文稱 220 題（整體 power 94%，d = 0.5）；但每類只有約 12–18 題，僅 Test B 的 Safety Protection（n = 21，power 0.91）達 0.80 門檻</span></div>
+    <div class="pt pain" data-s="2" data-on="2"><b>時間與語言組合</b><span>文件是單一時期的快照；雙語優勢只基於中英文件，其他語言組合可能不同</span></div>
+  </div>
+  <div class="col" style="gap:14px">
+    <div class="pt pain" data-s="3" data-on="3"><b>混淆因素無法分離</b><span>A、B 在語料量、語言多樣性、平台複雜度與文件風格同時不同，只能確立現象與複合的豐富度構念</span></div>
+    <div class="warn" data-s="3">原文的控制實驗建議：(i) 與 A 同規模的 B 子樣本、(ii) B 的純中文／純英文／雙語切片、(iii) 能區分語料量與雙語的更多製造商</div>
+    <div class="note" data-s="1">題數：Test A 110 + Test B 116 = 226（依論文數值計算）；5.3 節另寫 n = 104/116。</div>
+  </div></div>`,
+  steps: [
+    { say: '第一，主實驗只有兩家風機製造商，推廣到其他領域還需要驗證。' },
+    { say: '第二，每一類題數少，只有 Test B 的安全保護達到足夠的檢定力。' },
+    { say: '第三，文件是單一時期的快照，雙語優勢也只來自中英文件。' },
+    { say: '第四，兩家同時有多項差異，因此我們不宣稱單一因果。' },
+  ] },
+
+/* ---------- 20 結論與未來工作 ---------- */
+{ st: 7, kick: '07 結論', title: '結論與未來工作',
+  content: `<div class="row grow">
+  <div class="col">
+    <div class="lead" data-s="0">主要發現</div>
+    ${pt(0, '非對稱遷移', 'B 語料訓練在 A 的測試集勝過同品牌訓練：MRR 0.7902 vs. 0.7012（+12.7%）')}
+    ${pt(1, '安全查詢獲益最大', 'Safety Protection 相對 Baseline +48.2%；描述型查詢的微調效益小')}
+    ${pt(2, '清楚的邊界', '硬體代號查詢偏低（MRR 0.52–0.78）；簡單串接無法保留單一來源的優勢')}
+    ${pt(3, '穩健性', '五種混合協定都未顯著超過 B only；B only 零樣本 MRR 0.6645 vs. 0.3250')}
+  </div>
+  <div class="col">
+    <div class="lead" data-s="4">未來工作</div>
+    ${pt(4, '控制實驗分離混淆因素', '同規模子樣本、單語／雙語切片、更多製造商')}
+    ${pt(4, '自動量化語意豐富度', '詞彙多樣性、句法複雜度、多語涵蓋，並報告與目標分佈的對齊指標')}
+    ${pt(5, '類別感知檢索架構', 'multi-task 或 mixture-of-experts；curriculum learning 由豐富來源逐步引入品牌專屬文件')}
+    ${pt(5, '擴展領域與長期追蹤', '航太、化工、製造業；文件隨時間演變對檢索的影響')}
+  </div></div>`,
+  steps: [
+    { say: '第一，跨來源訓練可以勝過同品牌訓練，多語架構高出 12.7%。' },
+    { say: '第二，效益集中在安全保護這類程序型查詢。' },
+    { say: '第三，零件代號查詢和簡單串接，是目前方法的邊界。' },
+    { say: '第四，這個結論在五種混合協定與零樣本測試下都成立。' },
+    { say: '未來先用控制實驗分離混淆因素，並發展自動量化豐富度的指標。' },
+    { say: '也會發展類別感知的檢索架構，並擴展到其他工業領域。' },
+  ] },
+
+/* ---------- 21 參考資料 ---------- */
+{ st: 7, kick: 'REFERENCES', title: '參考資料',
+  content: refList('研究背景與缺口　[1]–[4]', [1, 2, 3, 4]),
+  steps: [
+    { say: '研究背景引用的文獻。' },
+    { say: '相關研究與遷移學習的文獻。', c: refList('相關研究與遷移學習　[16]、[28]、[29]、[32]', [16, 28, 29, 32]) },
+    { say: '模型、訓練方法與負遷移的文獻。', c: refList('模型與訓練　[7]、[35]、[41]、[42]', [7, 35, 41, 42]) + `<div class="note" style="margin-top:16px">本文：Liu, J.-H., Chen, P.-J., Chen, J.-R.: Asymmetric cross-source retrieval transfer reveals the role of corpus semantic richness in industrial RAG systems for wind-turbine maintenance. Sci. Rep. 16, 28939 (2026). https://doi.org/10.1038/s41598-026-59616-2</div>` },
+  ] },
+
+/* ---------- 22 謝謝聆聽 ---------- */
+{ kind: 'cover', scene: 'emb', sopt: { p: { turb: 1, docs: 1, ba: 1 } }, st: 7, noTag: true,
+  content: `<div class="cv" style="padding-top:100px"><div class="cv-k">THANK YOU</div><h1 style="font-size:84px">謝謝聆聽<br><em>敬請指教</em></h1>
+  <div class="a">國立勤益科技大學 智慧自動化工程系<br>陳鵬仁 Peng-Jen Chen</div>
+  <div style="margin-top:40px;display:inline-flex;flex-direction:column;gap:8px;padding:16px 26px;border:1.5px solid var(--accent);border-radius:14px"><div class="cv-k" style="margin:0">ACKNOWLEDGEMENT · 誌謝</div><div style="font-size:21px;line-height:1.5;color:var(--ink)">本研究由國家科學及技術委員會補助<br><span style="font-family:var(--mono);font-weight:700">NSTC-114-2637-E-167-008</span></div></div></div>`,
+  steps: [{ say: '感謝國科會計畫支持。謝謝聆聽，敬請指教。', set: { turb: 1, docs: 1, ba: 1 }, ...CAMC, spin: true }] },
+
+  ],
+};
+
+//@@ENGINE_START（以下為引擎，不用改）
+/* ================= 引擎 ================= */
+const SLIDES = DECK.slides;
+SLIDES.forEach((S, i) => { S.id = 's' + i; S.kind = S.kind || (S.scene ? 'model' : 'flat'); if (!S.steps || !S.steps.length) S.steps = [{}]; });
+let cur = null, curI = -1;
+const tw = { active: false };
+
+function init3d(S) {
+  S.scene3 = new THREE.Scene(); S.world = new THREE.Group(); S.scene3.add(S.world);
+  S.scene3.add(new THREE.HemisphereLight(0xffffff, 0xaab8bf, 1.35));
+  const d1 = new THREE.DirectionalLight(0xffffff, 1.45); d1.position.set(8, -12, 20); S.scene3.add(d1);
+  const d2 = new THREE.DirectionalLight(0xdfe8ff, .55); d2.position.set(-14, 10, 6); S.scene3.add(d2);
+  S.parts = {}; S.egs = ['main']; S.ex = {}; S.exT = {};
+}
+function prep(S) {
+  if (S.ready) return;
+  if (S.scene) {
+    const sc = SCENES[S.scene](S.sopt || {}); S.sc = sc;
+    S.params = { ...(sc.params || {}), ...(S.params || {}) };
+    S.labels = { ...(sc.labels || {}), ...(S.labels || {}) };
+    S.camScale = S.camScale || sc.camScale || 1;
+    S.ro = S.ro || sc.ro; S.controls = S.controls || sc.controls;
+    init3d(S); sc.build(S);
+    for (const g of S.egs) { S.ex[g] = 0; S.exT[g] = 0; }
+  } else S.params = { ...(S.params || {}) };
+  S.target = { ...S.params }; S.defaults = { ...S.params };
+  S.ready = true;
+}
+
+const SHOT = location.search.includes('shot');
+function flyTo(pos, tgt, dur, jump) {
+  if (SHOT) { dur = .01; jump = false; }
+  if (jump) {
+    const o = V3(pos).sub(V3(tgt)); o.applyAxisAngle(new THREE.Vector3(0, 0, 1), -0.6).multiplyScalar(1.5);
+    camera.position.copy(V3(tgt).add(o)); controls.target.copy(V3(tgt));
+  }
+  tw.p0 = camera.position.clone(); tw.t0 = controls.target.clone(); tw.p1 = V3(pos); tw.t1 = V3(tgt);
+  tw.k = 0; tw.d = dur; tw.active = true; controls.enabled = false;
+}
+function stepTween(dt) {
+  if (!tw.active) return;
+  tw.k = Math.min(1, tw.k + dt / tw.d); const e = ease(tw.k);
+  const t = tw.t0.clone().lerp(tw.t1, e), o0 = tw.p0.clone().sub(tw.t0), o1 = tw.p1.clone().sub(tw.t1);
+  const r = THREE.MathUtils.lerp(o0.length(), o1.length(), e);
+  const q = new THREE.Quaternion().setFromUnitVectors(o0.clone().normalize(), o1.clone().normalize());
+  const dir = o0.normalize().applyQuaternion(new THREE.Quaternion().slerp(q, e));
+  camera.position.copy(t).addScaledVector(dir, r); controls.target.copy(t); camera.lookAt(t);
+  if (tw.k >= 1) { tw.active = false; controls.enabled = true; controls.update(); }
+}
+
+function setParam(S, k, v, snap) {
+  if (S.sc && S.sc.discrete && S.sc.discrete.includes(k)) snap = true;
+  if (typeof v === 'number' && typeof S.params[k] === 'number' && !snap) S.target[k] = v;
+  else { const old = S.params[k]; S.params[k] = v; S.target[k] = v; if (old !== v && S.sc && S.sc.onParam) S.sc.onParam(S, k, v, old); }
+}
+function camPos(S, st) { const k = S.camScale || 1; return st.cam.map((v, i) => st.tgt[i] + (v - st.tgt[i]) * k); }
+
+/* 內容：同一頁內以 data-s 逐步顯現，或以 step.c 整段替換 */
+function pick(S, i, key, def) { for (let j = i; j >= 0; j--) { const st = S.steps[j]; if (st && st[key] !== undefined) return [st[key], key + j]; } return [def || '', key + 'd']; }
+function inRange(spec, i) { return String(spec).split(',').some(r => { const [a, b] = r.split('-').map(Number); return b === undefined ? i === a : i >= a && i <= b; }); }
+function reveal(root, i) {
+  if (!root) return;
+  root.querySelectorAll('[data-s]').forEach(e => e.classList.toggle('vis', i >= +e.dataset.s));
+  root.querySelectorAll('[data-h]').forEach(e => e.classList.toggle('gone', i >= +e.dataset.h));
+  root.querySelectorAll('[data-on]').forEach(e => e.classList.toggle('on', inRange(e.dataset.on, i)));
+  root.querySelectorAll('[data-dim]').forEach(e => e.classList.toggle('dim', inRange(e.dataset.dim, i)));
+  root.querySelectorAll('[data-w]').forEach(e => { const [a, w] = e.dataset.w.split(':'); e.style.width = i >= +a ? w : '0'; });
+}
+function fill(box, S, i, key, def) {
+  const [html, id] = pick(S, i, key, def);
+  if (box.dataset.id !== S.id + id) {
+    box.dataset.id = S.id + id;
+    box.innerHTML = `<div class="ci">${typeof html === 'function' ? html(S) : html}</div>`;
+    const ci = box.firstChild; requestAnimationFrame(() => requestAnimationFrame(() => reveal(ci, S.step)));
+  } else reveal(box.firstChild, i);
+}
+function setLayout(cls) { stage.classList.remove('L-model', 'L-wide', 'L-flat', 'L-cover'); stage.classList.add(cls); }
+
+function applyStep(S, i, jump) {
+  S.step = i; const st = S.steps[i] || {};
+  const set = { ...S.defaults, ...(st.set || {}) };
+  for (const k in set) setParam(S, k, set[k], st.snap || jump);
+  setLayout(S.kind === 'model' ? (st.wide ? 'L-wide' : 'L-model') : S.kind === 'cover' ? 'L-cover' : 'L-flat');
+  fill($('content'), S, i, 'c', S.content);
+  const pc = $('pc'); fill(pc, S, i, 'p', S.param); pc.dataset.dyn = '';
+  if (S.scene) {
+    const ex = typeof st.ex === 'number' ? { main: st.ex } : (st.ex || {});
+    for (const g of S.egs) S.exT[g] = ex[g] || 0;
+    for (const n in S.parts) { const p = S.parts[n]; p.visT = st.focus ? (match(n, st.focus) ? 1 : 0.05) : 1; p.hotT = st.hot && match(n, st.hot) ? 1 : 0; }
+    if (st.cam) flyTo(camPos(S, st), st.tgt, st.dur || 1.6, jump);
+    controls.autoRotate = !!st.spin;
+    makeLabels(S, (st.lab || []).map(id => S.labels[id]).filter(Boolean), st.hot || []);
+  } else { makeLabels(S, [], []); controls.autoRotate = false; }
+  $('sayno').textContent = `${i + 1} / ${S.steps.length}`;
+  const tx = $('saytx'); tx.style.opacity = 0; setTimeout(() => { tx.innerHTML = st.say || ''; tx.style.opacity = 1; }, 140);
+  $('dots').innerHTML = S.steps.length > 1 ? S.steps.map((_, k) => `<b class="${k === i ? 'on' : k < i ? 'done' : ''}"></b>`).join('') : '';
+}
+
+/* 標籤（引線＋白框） */
+let LB = [];
+function makeLabels(S, specs, hot) {
+  const lay = $('lbl'), svg = $('lsvg');
+  LB.forEach(l => { l.el.remove(); l.ln.remove(); l.dot.remove(); }); LB = [];
+  specs.forEach((sp, i) => {
+    const el = document.createElement('div'); el.className = 'tag' + (sp.hot || (hot.length && match(sp.p, hot)) ? ' hot' : '');
+    el.innerHTML = sp.t + (sp.s ? `<small>${sp.s}</small>` : ''); el.style.opacity = 0; lay.appendChild(el);
+    const ln = document.createElementNS('http://www.w3.org/2000/svg', 'line'); ln.setAttribute('stroke', '#6d7f8c'); ln.setAttribute('stroke-width', '1.2');
+    const dot = document.createElementNS('http://www.w3.org/2000/svg', 'circle'); dot.setAttribute('r', '3.5'); dot.setAttribute('fill', '#e07b24');
+    svg.appendChild(ln); svg.appendChild(dot);
+    LB.push({ sp, el, ln, dot, born: performance.now() + 650 + i * 130 });
+  });
+}
+const tmpV = new THREE.Vector3();
+function updateLabels(S) {
+  const now = performance.now();
+  for (const L of LB) {
+    const p = S.parts[L.sp.p]; if (!p) continue;
+    const at = typeof L.sp.at === 'function' ? L.sp.at(S) : L.sp.at;
+    tmpV.set(...at); p.root.localToWorld(tmpV); tmpV.project(camera);
+    const x = (tmpV.x + 1) / 2 * VW, y = (1 - tmpV.y) / 2 * VH, ok = tmpV.z < 1 && now > L.born;
+    const bx = x + L.sp.dx, by = y + L.sp.dy, w = L.el.offsetWidth, h = L.el.offsetHeight;
+    let lx = L.sp.dx < 0 ? bx - w : bx; lx = clamp(lx, 4, VW - w - 4); const ty = clamp(by - h / 2, 4, VH - h - 4);
+    L.el.style.left = lx + 'px'; L.el.style.top = ty + 'px'; L.el.style.opacity = ok ? 1 : 0;
+    L.ln.setAttribute('x1', x); L.ln.setAttribute('y1', y); L.ln.setAttribute('x2', L.sp.dx < 0 ? lx + w : lx); L.ln.setAttribute('y2', ty + h / 2);
+    L.ln.style.opacity = L.dot.style.opacity = ok ? 1 : 0; L.dot.setAttribute('cx', x); L.dot.setAttribute('cy', y);
+  }
+}
+
+/* 參數面板：讀數＋控制 */
+function buildUI(S) {
+  const c = $('ctrl'); c.innerHTML = ''; S.ui = [];
+  for (const d of (S.controls || [])) {
+    if (d.type === 'seg') d.opts.forEach(([v, t]) => {
+      const b = document.createElement('button'); b.textContent = t; b.onclick = () => setParam(S, d.key, v, true); c.appendChild(b);
+      S.ui.push(() => b.classList.toggle('on', S.params[d.key] === v));
+    });
+    else if (d.type === 'toggle') { const b = document.createElement('button'); b.textContent = d.label; b.onclick = () => setParam(S, d.key, !S.params[d.key], true); c.appendChild(b); S.ui.push(() => b.classList.toggle('on', !!S.params[d.key])); }
+    else if (d.type === 'btn') { const b = document.createElement('button'); b.textContent = d.label; b.onclick = () => d.fn(S); c.appendChild(b); }
+  }
+  const mb = $('mbtn'); mb.innerHTML = '';
+  const ro = $('ro'); ro.innerHTML = ''; S.roEl = [];
+  for (const r of (S.ro || [])) {
+    const d = document.createElement('div'); d.className = 'r' + (r.hi ? ' hi' : ''); if (r.w) d.style.flex = r.w;
+    d.innerHTML = `<div class="l">${r.l}</div><div class="v"><span></span><small>${r.u || ''}</small></div>`;
+    ro.appendChild(d); S.roEl.push([d.querySelector('span'), r.f]);
+  }
+  $('mtag').innerHTML = S.scene && !S.noTag ? '<b>此模型為示意</b>' : '';
+}
+
+function drawRoute(S) {
+  const r = $('route'), st = DECK.stations; r.innerHTML = '<div class="ln"></div><div class="prog"></div>';
+  const x0 = 150, x1 = W - 190, cur = S.st ?? -1;
+  st.forEach((s, i) => {
+    const x = x0 + (x1 - x0) * i / (st.length - 1);
+    const d = document.createElement('div'); d.className = 'st' + (i === cur ? ' cur' : i < cur ? ' past' : '');
+    d.style.left = x + 'px'; d.innerHTML = `<b>${i + 1}</b><span>${s}</span>`; r.appendChild(d);
+  });
+  r.querySelector('.prog').style.width = cur >= 0 ? (x0 - 80 + (x1 - x0) * cur / (st.length - 1)) + 'px' : '0px';
+}
+
+
+/* 章節帶入：大字置中 → 約 1 秒後縮小飛到下方進度條 */
+const chapEl = document.createElement('div'); chapEl.id = 'chap';
+chapEl.innerHTML = '<div class="bg"></div><div class="ck"></div><div class="cn"></div><div class="cl"></div>';
+stage.appendChild(chapEl);
+let chapT = [];
+function chapEnd() {
+  chapT.forEach(clearTimeout); chapT = [];
+  chapEl.className = ''; chapEl.style.display = 'none';
+  const w = document.querySelector('#route .st.wait'); if (w) w.classList.remove('wait');
+}
+function chapIntro(i) {
+  chapEnd();
+  const cn = chapEl.querySelector('.cn');
+  chapEl.querySelector('.ck').textContent = 'CHAPTER ' + String(i + 1).padStart(2, '0');
+  cn.textContent = DECK.stations[i]; cn.style.transform = ''; cn.style.color = ''; cn.style.fontWeight = '';
+  chapEl.style.display = 'block'; void chapEl.offsetWidth; chapEl.classList.add('in');
+  chapT.push(setTimeout(() => {
+    const sp = document.querySelectorAll('#route .st')[i]; if (!sp) return chapEnd();
+    sp.classList.add('wait');
+    const k = stage.getBoundingClientRect().width / W, sr = stage.getBoundingClientRect();
+    const t = sp.querySelector('span').getBoundingClientRect(), c = cn.getBoundingClientRect();
+    const dx = ((t.left + t.width / 2) - (c.left + c.width / 2)) / k, dy = ((t.top + t.height / 2) - (c.top + c.height / 2)) / k;
+    const s = t.width / c.width;
+    chapEl.classList.add('fly');
+    cn.style.transform = `translate(${dx}px, ${dy}px) translate(-50%,-50%) scale(${s})`;
+    cn.style.color = getComputedStyle(sp.querySelector('span')).color;
+    chapT.push(setTimeout(chapEnd, 800));
+  }, 1250));
+}
+
+function goSlide(n, atEnd, stepAt) {
+  if (n < 0 || n >= SLIDES.length) return;
+  const prevSt = cur ? cur.st : null, nst = SLIDES[n].st;
+  if (!SHOT && cur && n > curI && nst !== prevSt && nst > 0) chapIntro(nst); else chapEnd();
+  const fade = $('fade'); fade.style.opacity = 1;
+  setTimeout(() => {
+    const S = SLIDES[n]; prep(S); cur = S; curI = n;
+    $('kick').textContent = S.kick || ''; $('ttl').textContent = S.title || '';
+    $('pgb').textContent = `${n + 1} / ${SLIDES.length}`;
+    glc.style.visibility = S.scene ? 'visible' : 'hidden'; $('say').style.visibility = S.noSay ? 'hidden' : 'visible';
+    buildUI(S); drawRoute(S);
+    applyStep(S, stepAt !== undefined ? Math.min(stepAt, S.steps.length - 1) : (atEnd ? S.steps.length - 1 : 0), true);
+    try { history.replaceState(null, '', '#' + (n + 1)); } catch (e) { }
+    fade.style.opacity = 0;
+    if (SHOT) { for (let k = 0; k < 160; k++) frame(.05); LB.forEach(l => l.born = 0); frame(.05); }
+  }, 220);
+}
+function next() { if (!cur) return; if (chapEl.style.display === 'block') { chapEnd(); return; } if (cur.step < cur.steps.length - 1) applyStep(cur, cur.step + 1); else goSlide(curI + 1); }
+function prev() { if (!cur) return; if (cur.step > 0) applyStep(cur, cur.step - 1); else goSlide(curI - 1, true); }
+
+/* 輸入 */
+let down = null;
+stage.addEventListener('pointerdown', e => { if (e.target.closest('.ui')) { down = null; return; } down = { x: e.clientX, y: e.clientY }; });
+stage.addEventListener('pointerup', e => {
+  if (!down) return; const moved = Math.hypot(e.clientX - down.x, e.clientY - down.y) > 6; down = null;
+  if (moved || e.target.closest('.ui')) return;
+  if (e.button === 0) next(); else if (e.button === 2) prev();
+});
+stage.addEventListener('contextmenu', e => e.preventDefault());
+addEventListener('keydown', e => {
+  const k = e.key;
+  if (['ArrowRight', 'PageDown', ' ', 'Enter'].includes(k)) { e.preventDefault(); next(); }
+  else if (['ArrowLeft', 'PageUp', 'Backspace'].includes(k)) { e.preventDefault(); prev(); }
+  else if (k === 'ArrowDown') { e.preventDefault(); goSlide(curI + 1); }
+  else if (k === 'ArrowUp') { e.preventDefault(); goSlide(curI - 1); }
+  else if (k === 'Home') goSlide(0); else if (k === 'End') goSlide(SLIDES.length - 1);
+  else if (k === 'z' || k === 'Z') goSlide(0);
+  else if (/^[1-9]$/.test(k) && !e.ctrlKey && !e.altKey && !e.metaKey) { const t = SLIDES.findIndex(s => s.st === +k - 1); if (t >= 0) goSlide(t); }
+  else if (k === 'f' || k === 'F') fs();
+  else if ((k === 'r' || k === 'R') && cur && cur.scene) { const st = cur.steps[cur.step]; if (st.cam) flyTo(camPos(cur, st), st.tgt, 1.2); }
+});
+function fs() { if (!document.fullscreenElement) document.documentElement.requestFullscreen().catch(() => { }); else document.exitFullscreen(); }
+$('bPrev').onclick = prev; $('bNext').onclick = next; $('bFs').onclick = fs;
+
+/* 主迴圈 */
+let last = performance.now();
+function loop(now) { const dt = Math.min(0.05, (now - last) / 1000); last = now; frame(dt); requestAnimationFrame(loop); }
+function frame(dt) {
+  const S = cur; if (!S) return;
+  for (const k in S.target) {
+    const v = S.target[k];
+    if (typeof v === 'number' && typeof S.params[k] === 'number') { S.params[k] += (v - S.params[k]) * Math.min(1, dt * 2.6); if (Math.abs(v - S.params[k]) < 1e-4) S.params[k] = v; }
+  }
+  if (S.scene) {
+    S.sc.update(S, dt);
+    for (const g of S.egs) S.ex[g] += (S.exT[g] - S.ex[g]) * Math.min(1, dt * 2.4);
+    for (const n in S.parts) {
+      const p = S.parts[n]; p.vis += (p.visT - p.vis) * Math.min(1, dt * 4); p.hot += (p.hotT - p.hot) * Math.min(1, dt * 5);
+      p.root.position.copy(p.base).addScaledVector(p.ex, S.ex[p.eg] || 0);
+      p.root.visible = (p.alpha ?? 1) > .02 && p.vis > .07;
+      const v = .05 + .95 * p.vis * (p.alpha ?? 1);
+      for (const r of p.mats) {
+        if (r.fill) { r.fill.opacity = r.op * v; if (!r.keepColor) r.fill.color.copy(r.base).lerp(HOT, p.hot * .6); r.fill.depthWrite = !r.noDepth && p.vis > .5 && (p.alpha ?? 1) > .5; }
+        if (r.line) { r.line.opacity = r.lop * v; r.line.color.copy(r.lbase).lerp(HOTE, p.hot); }
+      }
+    }
+    stepTween(dt); if (!tw.active) controls.update();
+    if (sizeView()) { renderer.render(S.scene3, camera); updateLabels(S); }
+    if (S.sc.panel && !pick(S, S.step, 'p', S.param)[0]) {
+      const pc = $('pc'), h = S.sc.panel(S); if (pc.dataset.dyn !== h) { pc.dataset.dyn = h; pc.innerHTML = h; }
+    }
+  }
+  if (S.roEl) for (const [el, f] of S.roEl) el.textContent = f(S);
+  if (S.ui) for (const u of S.ui) u();
+}
+
+fit();
+if (location.search.includes('shot')) stage.classList.add('notr');
+let start = 0, startStep;
+try { const m = location.hash.slice(1).split('-'); const h = parseInt(m[0], 10); if (h >= 1 && h <= SLIDES.length) start = h - 1; if (m[1]) startStep = parseInt(m[1], 10) - 1; } catch (e) { }
+goSlide(start, false, startStep);
+requestAnimationFrame(loop);
+window.__deck = {
+  goSlide, next, prev, get cur() { return cur; }, get i() { return curI; },
+  go(n, st) { return new Promise(r => { goSlide(n, false, st); setTimeout(() => { for (let i = 0; i < 90; i++) frame(1 / 30); LB.forEach(l => l.born = 0); frame(1 / 30); r('ok'); }, 300); }); }
+};
+
+</script>
+</body>
+</html>
