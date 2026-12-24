@@ -5,7 +5,9 @@ import {
   ROLL_TOL, DEG,
 } from './angle.js';
 import { loadPortrait, loadObjects, loadSegmenter } from './detect.js';
-import { FILTERS, findFilter, cssFilter, applyFilter } from './filters.js';
+import { FILTERS, cssFilter, applyFilter } from './filters.js';
+import { SKIN_FILTERS, SkinRenderer, sampleSkin } from './skin.js';
+import { POSES, POSE_GROUPS, poseSvg, matchPose } from './poses.js';
 import {
   SubjectTracker, MANUAL, classInfo, pickSubject, detectionAt, frameAdvice, cutSides, boxFromMask,
 } from './subject.js';
@@ -25,6 +27,9 @@ const TIMERS = [0, 3, 10];
 const DETECT_GAP = 200;        // 兩次人物偵測的最短間隔（毫秒）
 const DETECT_DUTY = 3;         // 偵測間隔至少是單次耗時的幾倍，避免畫面卡頓
 const NO_PERSON_AFTER = 1500;  // 連續這麼久沒偵測到人才顯示「沒有偵測到人」（毫秒）
+const SKIN_GAP = 700;          // 只為了取膚色而偵測臉部時的間隔（毫秒）
+const SKIN_SIDES = [1280, 960, 640]; // 膚色濾鏡預覽的長邊上限（像素），手機跟不上時往下降
+const SKIN_SLOW = 45;          // 平均每格超過這麼多毫秒就視為跟不上
 const LIGHT_SIDE = 320;        // 分析臉部光線時，畫面縮小到長邊這麼多像素
 const BURST = 5;               // 人像連拍張數，自動挑最好的一張
 const BURST_GAP = 160;         // 連拍每張至少間隔（毫秒）
@@ -61,6 +66,9 @@ const ui = {
   review: $('review'), reviewImg: $('reviewImg'), reviewMeta: $('reviewMeta'),
   btnShare: $('btnShare'), btnSave: $('btnSave'),
   filters: $('filters'), btnFilter: $('btnFilter'), filterName: $('filterName'),
+  skinView: $('skinView'), pip: $('posePip'), pipFigure: $('pipFigure'), pipScore: $('pipScore'),
+  poses: $('posePanel'), poseList: $('poseList'), poseCats: $('poseCats'), poseGrid: $('poseGrid'), poseDetail: $('poseDetail'),
+  poseFigure: $('poseFigure'), poseName: $('poseName'), poseSay: $('poseSay'), poseWhy: $('poseWhy'), poseUse: $('poseUse'),
   model: $('coachModel'), modelTag: $('modelTag'), modelText: $('modelText'), skeleton: $('skeleton'),
 };
 
@@ -96,6 +104,7 @@ const state = {
   sensorNotice: false,
   started: false,
   filter: FILTERS[0],
+  pose: null,          // 選用中的姿勢範例
 };
 
 // ── 場景、角度、格線 ─────────────────────────
@@ -129,6 +138,7 @@ function renderPresets() {
   }
   const chips = state.scene.presets.map((p) => chip(p.name, p === state.preset, () => selectPreset(p)));
   if (state.scene.person) {
+    chips.push(chip(state.pose ? `姿勢：${state.pose.name}` : '姿勢範例', Boolean(state.pose), () => openPoses(state.pose)));
     if (state.canZoom) chips.push(chip('2 倍', state.zoom === 2, () => setZoom(state.zoom === 2 ? 1 : 2)));
     const toggle = chip(det.on ? '人物偵測 開' : '人物偵測 關', det.on, toggleDetection);
     toggle.classList.add('toggle');
@@ -142,6 +152,8 @@ function selectScene(scene) {
   state.grid = scene.grid;
   resetSubject();
   if (!scene.person && state.zoom !== 1) setZoom(1);
+  if (!scene.person) state.pose = null;
+  renderPip();
   renderScenes();
   selectPreset(scene.presets[0]);
   drawGrid();
@@ -193,19 +205,120 @@ function nextGrid() {
   drawGrid();
 }
 
-// ── 顏色濾鏡：預覽用 CSS filter，存檔時用同一組公式算像素 ──
+// ── 濾鏡 ─────────────────────────────────────
+// 顏色濾鏡：預覽用 CSS filter，存檔時用同一組公式算像素。
+// 膚色濾鏡：預覽與存檔都用 WebGL，只調整皮膚。
+const ALL_FILTERS = [FILTERS[0], ...SKIN_FILTERS.map((f) => ({ ...f, ops: [] })), ...FILTERS.slice(1)];
+const filterOn = (f) => f.ops.length > 0 || Boolean(f.skin);
+
 function renderFilters() {
-  ui.filters.replaceChildren(...FILTERS.map((f) => chip(f.name, f === state.filter, () => setFilter(f))));
+  ui.filters.replaceChildren(...ALL_FILTERS.map((f) => chip(f.name, f === state.filter, () => setFilter(f))));
 }
 
 function setFilter(filter) {
   state.filter = filter;
   ui.video.style.filter = cssFilter(filter.ops);
-  const active = filter.ops.length > 0;
+  if (!filter.skin) ui.skinView.hidden = true;
+  const active = filterOn(filter);
   ui.filterName.textContent = active ? filter.name : '濾鏡';
   ui.btnFilter.classList.toggle('on', active);
   writePref('filter', filter.id);
   renderFilters();
+  syncDetection();
+}
+
+/** 目前畫面中這個人的膚色與範圍，由臉部與人體偵測更新 */
+const look = { centre: null, faceWidth: 0.2, box: null };
+const skinGl = { view: null, photo: null, drawn: -1, level: 0, last: 0, gap: 0, frames: 0 };
+
+/** 預覽跟不上時降低解析度；拍下的照片不受影響，仍是原尺寸 */
+function paceSkin(now) {
+  const gap = now - skinGl.last;
+  skinGl.last = now;
+  if (gap > 400) { // 剛開始或中斷過，不列入計算
+    skinGl.frames = 0;
+    return;
+  }
+  skinGl.frames += 1;
+  skinGl.gap = skinGl.frames === 1 ? gap : skinGl.gap + (gap - skinGl.gap) * 0.08;
+  if (skinGl.frames > 40 && skinGl.gap > SKIN_SLOW && skinGl.level < SKIN_SIDES.length - 1) {
+    skinGl.level += 1;
+    skinGl.frames = 0;
+    skinGl.drawn = -1;
+  }
+}
+
+/** 由臉部網格取膚色；img 為縮小的畫面像素 */
+function measureSkin(points, img) {
+  const faceWidth = Math.abs(points[FACE.right].x - points[FACE.left].x);
+  const spots = [FACE.cheekLeft, FACE.cheekRight, FACE.forehead].map((i) => points[i]);
+  return { faceWidth, centre: sampleSkin(img, spots, Math.max(1.5, faceWidth * img.width * 0.08)) };
+}
+
+function updateLook(points, img) {
+  const m = measureSkin(points, img);
+  look.faceWidth = m.faceWidth;
+  if (!m.centre) return;
+  const k = look.centre ? 0.3 : 1; // 平滑更新，避免色調閃動
+  const old = look.centre || m.centre;
+  look.centre = { cb: old.cb + (m.centre.cb - old.cb) * k, cr: old.cr + (m.centre.cr - old.cr) * k };
+}
+
+/** 人物範圍：所有看得到的關節點，四周留一些空間；沒有人時不限制 */
+function personBox(lm) {
+  const p = lm.filter((q) => q.visibility > PORTRAIT.visible);
+  if (p.length < 5) return null;
+  const xs = p.map((q) => q.x);
+  const ys = p.map((q) => q.y);
+  return [Math.min(...xs) - 0.1, Math.min(...ys) - 0.14, Math.max(...xs) + 0.1, Math.max(...ys) + 0.08];
+}
+
+function skinFailed(err) {
+  console.warn('膚色濾鏡失敗', err);
+  skinGl.view = null;
+  skinGl.photo = null;
+  setFilter(FILTERS[0]);
+  notify('這支手機無法使用膚色濾鏡，已改回原色。', 5000);
+}
+
+/** 每一幀把套用膚色濾鏡的畫面疊在相機畫面上 */
+function drawSkin(now) {
+  const v = ui.video;
+  if (!state.filter.skin || v.readyState < 2 || !v.videoWidth || state.shooting) return;
+  paceSkin(now);
+  try {
+    if (!skinGl.view || skinGl.view.lost) {
+      if (skinGl.view) {                       // WebGL 環境遺失後需要新的畫布
+        const fresh = ui.skinView.cloneNode();
+        ui.skinView.replaceWith(fresh);
+        ui.skinView = fresh;
+      }
+      skinGl.view = new SkinRenderer(ui.skinView);
+    }
+    if (v.currentTime === skinGl.drawn && !ui.skinView.hidden) return; // 沒有新畫面
+    skinGl.drawn = v.currentTime;
+    const k = Math.min(1, SKIN_SIDES[skinGl.level] / Math.max(v.videoWidth, v.videoHeight));
+    skinGl.view.render(v, Math.round(v.videoWidth * k), Math.round(v.videoHeight * k), state.filter.skin, look);
+    ui.skinView.classList.toggle('mirror', state.facing === 'user');
+    ui.skinView.hidden = false;
+  } catch (err) {
+    skinFailed(err);
+  }
+}
+
+/** 對拍下的照片套用膚色濾鏡；points 為這張照片的臉部網格（沒有就用預覽時量到的膚色） */
+function applySkin(canvas, points) {
+  try {
+    if (!skinGl.photo || skinGl.photo.lost) skinGl.photo = new SkinRenderer(document.createElement('canvas'));
+    const gl = skinGl.photo;
+    if (Math.max(canvas.width, canvas.height) > gl.maxSide) throw new Error('照片超過 WebGL 可處理的大小');
+    const own = points ? measureSkin(points, lightFrame(canvas)) : null;
+    gl.render(canvas, canvas.width, canvas.height, state.filter.skin, own && own.centre ? { ...look, ...own } : look);
+    canvas.getContext('2d').drawImage(gl.canvas, 0, 0);
+    gl.canvas.width = 1; // 用完即釋放大畫布
+  } catch (err) {
+    skinFailed(err);
+  }
 }
 
 function toggleFilters() {
@@ -308,6 +421,7 @@ function screenAngle() {
 function tick(now) {
   requestAnimationFrame(tick);
   if (!state.stream) return;
+  drawSkin(now);
 
   if (!sensorLive()) {
     ui.gauge.hidden = true;
@@ -422,12 +536,16 @@ function writePref(key, value) {
 /** 目前場景需要哪一種偵測；不需要時為 null */
 function detectMode() {
   if (state.scene.auto) return 'objects';
-  return state.scene.person && det.on ? 'portrait' : null;
+  if (state.scene.person && det.on) return 'portrait';
+  return state.filter.skin ? 'skin' : null; // 只為膚色濾鏡取膚色，不給建議
 }
+
+/** 各種偵測用到的模型 */
+const ENGINE = { portrait: 'portrait', skin: 'portrait', objects: 'objects' };
 
 function wantDetection() {
   const mode = detectMode();
-  return state.started && Boolean(state.stream) && mode !== null && !det.failed[mode]
+  return state.started && Boolean(state.stream) && mode !== null && !det.failed[ENGINE[mode]]
     && document.visibilityState === 'visible';
 }
 
@@ -483,12 +601,13 @@ async function runDetection() {
   let errors = 0;
   while (wantDetection()) {
     const mode = detectMode();
-    if (!det.engines[mode]) {
+    const kind = ENGINE[mode];
+    if (!det.engines[kind]) {
       try {
-        det.engines[mode] = await loadEngine(mode);
+        det.engines[kind] = await loadEngine(kind);
       } catch (err) {
-        console.warn(`${DETECT_NAME[mode]}載入失敗`, err);
-        disableDetection(mode, '無法啟動');
+        console.warn(`${DETECT_NAME[kind]}載入失敗`, err);
+        disableDetection(kind, '無法啟動');
       }
       continue; // 載入期間場景可能已改變，重新判斷
     }
@@ -499,18 +618,27 @@ async function runDetection() {
     const t0 = performance.now();
     try {
       if (mode === 'objects') detectSubject(t0);
+      else if (mode === 'skin') detectSkin();
       else detectOnce(t0);
       errors = 0;
     } catch (err) {
-      console.warn(`${DETECT_NAME[mode]}發生錯誤`, err);
+      console.warn(`${DETECT_NAME[kind]}發生錯誤`, err);
       errors += 1;
-      if (errors >= 5) disableDetection(mode, '發生錯誤，已停用');
+      if (errors >= 5) disableDetection(kind, '發生錯誤，已停用');
     }
-    await wait(Math.max(DETECT_GAP, (performance.now() - t0) * DETECT_DUTY));
+    await wait(Math.max(mode === 'skin' ? SKIN_GAP : DETECT_GAP, (performance.now() - t0) * DETECT_DUTY));
   }
   det.running = false;
   clearDetection();
   renderModel();
+}
+
+function detectSkin() {
+  const v = ui.video;
+  if (v.readyState < 2 || !v.videoWidth) return;
+  const found = det.engines.portrait.face(v);
+  look.box = null;
+  if (found) updateLook(found.points, lightFrame(v));
 }
 
 function detectOnce(now) {
@@ -529,7 +657,12 @@ function detectOnce(now) {
       lookingAway: face.lookingAway,
       size: found ? faceSize(found.points, v.videoWidth / v.videoHeight) : null,
     };
-    det.light = found ? analyseLight(lightFrame(v), found.points) : {};
+    det.light = {};
+    if (found) {
+      const img = lightFrame(v);
+      det.light = analyseLight(img, found.points);
+      updateLook(found.points, img);
+    }
   } else {
     det.pose = det.engines.portrait.pose(v);
     if (det.pose) det.lastPerson = now;
@@ -539,6 +672,8 @@ function detectOnce(now) {
       return;
     }
     drawSkeleton(det.pose);
+    look.box = det.pose ? personBox(det.pose.landmarks) : null;
+    scorePose();
   }
 
   if (!det.pose) {
@@ -551,7 +686,7 @@ function detectOnce(now) {
   } else {
     const live = sensorLive();
     const f = analysePose(det.pose.landmarks, det.pose.world, v.videoWidth / v.videoHeight);
-    const list = advise(f, {
+    const advice = advise(f, {
       elev: live ? state.elev : null,
       roll: live ? rollDeviation(state.up) : null,
       presetId: state.preset.id,
@@ -561,6 +696,7 @@ function detectOnce(now) {
       zoom: state.zoom,
       canZoom: state.canZoom && state.zoom === 1,
     }).filter((a) => !a.ok);
+    const list = withPose(advice);
     const active = det.stable.update([...list.map((a) => a.id), `framing:${f.framing}`]);
     det.advice = list.filter((a) => active.has(a.id));
     if (active.has(`framing:${f.framing}`)) det.framing = f.framing;
@@ -568,14 +704,125 @@ function detectOnce(now) {
   renderModel();
 }
 
+// ── 姿勢範例 ─────────────────────────────────
+/** 照範例擺姿勢時，不再另外提醒的一般姿勢建議 */
+const POSTURE = new Set(['squareOn', 'armsTight', 'shoulderTilt', 'lookingAway', 'lookRoom']);
+/** 比姿勢更該先處理的問題 */
+const URGENT = new Set(['eyesClosed', 'backlit', 'faceClipped', 'tooClose', 'headCut']);
+const match = { score: null, fix: null, done: false };
+
+/** 依最新的人體偵測結果更新相似度 */
+function scorePose() {
+  if (!state.pose) return;
+  const r = det.pose ? matchPose(state.pose, det.pose.landmarks, ui.video.videoWidth / ui.video.videoHeight) : null;
+  if (r) {
+    match.score = match.score == null ? r.score : match.score + (r.score - match.score) * 0.5;
+    match.fix = r.fix;
+  } else {
+    match.score = null;
+    match.fix = null;
+  }
+  const done = Boolean(r) && r.done;
+  if (done && !match.done) {
+    speak('姿勢擺好了');
+    if (native) native.haptic();
+  }
+  match.done = done;
+  renderPip();
+}
+
+/** 把姿勢修正放進建議清單：排在光線、裁切之後，其他建議之前 */
+function withPose(advice) {
+  if (!state.pose) return advice;
+  const list = advice.filter((a) => !POSTURE.has(a.id));
+  const fix = match.fix && !match.done ? [{ id: `pose:${match.fix}`, text: `姿勢：請對方${match.fix}` }] : [];
+  return [...list.filter((a) => URGENT.has(a.id)), ...fix, ...list.filter((a) => !URGENT.has(a.id))];
+}
+
+/** 取景畫面上的姿勢小圖與相似度 */
+function renderPip() {
+  const p = state.pose;
+  ui.pip.hidden = !p;
+  if (!p) return;
+  if (ui.pip.dataset.pose !== p.id) {
+    ui.pip.dataset.pose = p.id;
+    ui.pipFigure.innerHTML = poseSvg(p); // 內容全部由程式內的姿勢資料產生
+  }
+  const text = match.done ? '擺好了' : match.score != null ? `像 ${Math.round(match.score * 100)}%` : '看圖擺';
+  if (ui.pipScore.textContent !== text) ui.pipScore.textContent = text;
+  ui.pip.classList.toggle('ok', match.done);
+}
+
+function usePose(pose) {
+  state.pose = pose;
+  state.viaAuto = false; // 選了姿勢就是要拍人，不再自動切走
+  Object.assign(match, { score: null, fix: null, done: false });
+  det.stable.reset();
+  renderPresets();
+  renderPip();
+}
+
+let poseCat = POSE_GROUPS[0].id;
+
+function openPoses(pose = null) {
+  ui.poses.hidden = false;
+  if (pose) showPose(pose);
+  else showPoseList();
+}
+
+function showPoseList() {
+  ui.poseDetail.hidden = true;
+  ui.poseList.hidden = false;
+  ui.poseCats.replaceChildren(...POSE_GROUPS.map((g) => chip(g.name, g.id === poseCat, () => { poseCat = g.id; showPoseList(); })));
+  ui.poseGrid.replaceChildren(...POSES.filter((p) => p.group === poseCat).map((p) => {
+    const card = make('button', 'pose-card');
+    card.type = 'button';
+    card.setAttribute('aria-pressed', String(p === state.pose));
+    const figure = make('span');
+    figure.innerHTML = poseSvg(p);
+    card.append(figure, make('span', '', p.name));
+    card.addEventListener('click', () => showPose(p));
+    return card;
+  }));
+}
+
+/** 單一姿勢的大圖，可以直接把手機轉給對方看 */
+function showPose(pose) {
+  ui.poseList.hidden = true;
+  ui.poseDetail.hidden = false;
+  ui.poseDetail.dataset.pose = pose.id;
+  poseCat = pose.group;
+  ui.poseFigure.innerHTML = poseSvg(pose);
+  ui.poseName.textContent = pose.name;
+  ui.poseSay.replaceChildren(...pose.say.map((t) => make('li', '', t)));
+  ui.poseWhy.textContent = pose.why;
+  ui.poseUse.textContent = pose === state.pose ? '不用範例了' : '照這個姿勢拍';
+}
+
+const shownPose = () => POSES.find((p) => p.id === ui.poseDetail.dataset.pose);
+
+function bindPoses() {
+  $('closePoses').addEventListener('click', () => { ui.poses.hidden = true; });
+  $('poseBack').addEventListener('click', showPoseList);
+  $('poseNext').addEventListener('click', () => showPose(POSES[(POSES.indexOf(shownPose()) + 1) % POSES.length]));
+  ui.poseUse.addEventListener('click', () => {
+    const p = shownPose();
+    usePose(p === state.pose ? null : p);
+    ui.poses.hidden = true;
+  });
+  ui.pip.addEventListener('click', () => openPoses(state.pose));
+}
+
 const lightCanvas = document.createElement('canvas');
 const lightCtx = lightCanvas.getContext('2d', { willReadFrequently: true });
 
 /** 縮小的畫面像素，供臉部光線分析 */
 function lightFrame(v) {
-  const k = LIGHT_SIDE / Math.max(v.videoWidth, v.videoHeight);
-  const w = Math.round(v.videoWidth * k);
-  const h = Math.round(v.videoHeight * k);
+  const vw = v.videoWidth || v.width;
+  const vh = v.videoHeight || v.height;
+  const k = LIGHT_SIDE / Math.max(vw, vh);
+  const w = Math.round(vw * k);
+  const h = Math.round(vh * k);
   if (lightCanvas.width !== w || lightCanvas.height !== h) {
     lightCanvas.width = w;
     lightCanvas.height = h;
@@ -805,7 +1052,7 @@ function portraitLine() {
 /** 更新教練卡片上的偵測結果那一行 */
 function renderModel() {
   const mode = detectMode();
-  const show = state.started && mode !== null && !det.failed[mode];
+  const show = state.started && mode !== null && mode !== 'skin' && !det.failed[ENGINE[mode]];
   ui.model.hidden = !show;
   ui.coach.classList.toggle('with-model', show);
   if (!show) {
@@ -1116,7 +1363,7 @@ async function captureBest(engine) {
     showHint('');
   }
   const closed = Boolean(bestFace) && analyseFace(bestFace.scores).eyesClosed;
-  return { canvas: best, note: closed ? '眼睛可能閉著，建議重拍' : `連拍 ${BURST} 張選最佳` };
+  return { canvas: best, points: bestFace && bestFace.points, note: closed ? '眼睛可能閉著，建議重拍' : `連拍 ${BURST} 張選最佳` };
 }
 
 async function shoot() {
@@ -1135,7 +1382,9 @@ async function shoot() {
     void ui.flash.offsetWidth;
     ui.flash.classList.add('go');
     const engine = state.scene.person && det.on ? det.engines.portrait : null;
-    const { canvas, note } = engine ? await captureBest(engine) : { canvas: grabFrame(), note: '' };
+    const { canvas, note = '', points = null } = engine ? await captureBest(engine) : { canvas: grabFrame() };
+
+    if (state.filter.skin) applySkin(canvas, points);
 
     if (state.filter.ops.length) {
       const ctx = canvas.getContext('2d');
@@ -1166,7 +1415,7 @@ function openReview(blob, w, h, note = '') {
   const angle = state.elev == null ? '' : `・${describeAngle(state.elev)}`;
   // iPhone 的「下載」會存到「檔案」而不是相簿，提醒可以長按照片直接存
   const iosTip = isIOS && !native ? '・長按照片可「儲存到照片」' : '';
-  const tone = state.filter.ops.length ? `・${state.filter.name}濾鏡` : '';
+  const tone = filterOn(state.filter) ? `・${state.filter.name}濾鏡` : '';
   const subject = state.scene.auto && auto.tracker.cls ? `（${classInfo(auto.tracker.cls).name}）` : '';
   ui.reviewMeta.textContent = `${state.scene.name}${subject}／${state.preset.name}${angle}${tone}${note && `・${note}`}・${w} × ${h}${iosTip}`;
   ui.btnShare.hidden = !(navigator.canShare && navigator.canShare({ files: [file] }));
@@ -1217,6 +1466,11 @@ window.onNativePhotoSaved = (error) => {
 window.onNativeBack = () => {
   if (!ui.review.hidden) { closeReview(); return true; }
   if (!ui.tips.hidden) { ui.tips.hidden = true; return true; }
+  if (!ui.poses.hidden) {
+    if (ui.poseDetail.hidden) ui.poses.hidden = true;
+    else showPoseList();
+    return true;
+  }
   return false;
 };
 
@@ -1338,6 +1592,7 @@ async function start() {
 }
 
 function bind() {
+  bindPoses();
   $('start').addEventListener('click', start);
   $('browseTips').addEventListener('click', openTips);
   $('openTips').addEventListener('click', openTips);
@@ -1394,7 +1649,7 @@ function bind() {
 }
 
 renderScenes();
-setFilter(findFilter(readPref('filter')));
+setFilter(ALL_FILTERS.find((f) => f.id === readPref('filter')) || FILTERS[0]);
 renderPresets();
 drawGrid();
 updateBand();
@@ -1403,7 +1658,7 @@ showStaticCoach();
 bind();
 requestAnimationFrame(tick);
 setInterval(refreshHint, 700);
-setInterval(() => { if (state.stream && ui.tips.hidden && ui.review.hidden) nextSub(); }, SUB_ROTATE);
+setInterval(() => { if (state.stream && ui.tips.hidden && ui.poses.hidden && ui.review.hidden) nextSub(); }, SUB_ROTATE);
 
 if (!native && 'serviceWorker' in navigator && window.isSecureContext) {
   navigator.serviceWorker.register('./sw.js').catch(() => {});

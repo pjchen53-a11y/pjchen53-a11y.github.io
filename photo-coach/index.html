@@ -20,6 +20,7 @@
   <video id="video" playsinline muted autoplay></video>
 
   <div id="frame" aria-hidden="true">
+    <canvas id="skinView" hidden></canvas>
     <svg id="grid" viewBox="0 0 100 100" preserveAspectRatio="none"></svg>
     <canvas id="skeleton"></canvas>
 
@@ -51,6 +52,11 @@
     <div class="row" id="presets" role="group" aria-label="拍攝角度"></div>
     <div class="row" id="filters" role="group" aria-label="顏色濾鏡" hidden></div>
   </header>
+
+  <button type="button" id="posePip" hidden aria-label="目前的姿勢範例，點一下看大圖">
+    <span id="pipFigure"></span>
+    <span id="pipScore"></span>
+  </button>
 
   <button type="button" id="btnFilter" aria-expanded="false" aria-controls="filters">
     <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.5" r="5"/><circle cx="8" cy="15" r="5"/><circle cx="16" cy="15" r="5"/></svg>
@@ -123,6 +129,30 @@
     <div class="row" id="tipCats" role="group" aria-label="技巧分類"></div>
   </div>
   <div id="tipList"></div>
+</section>
+
+<section id="posePanel" hidden aria-label="姿勢範例">
+  <header class="panel-head">
+    <h2>姿勢範例</h2>
+    <button type="button" id="closePoses" class="close">關閉</button>
+  </header>
+  <div id="poseList">
+    <div class="row" id="poseCats" role="group" aria-label="姿勢分類"></div>
+    <div id="poseGrid"></div>
+  </div>
+  <div id="poseDetail" hidden>
+    <div id="poseFigure"></div>
+    <div class="pose-text">
+      <h3 id="poseName"></h3>
+      <ul id="poseSay"></ul>
+      <p id="poseWhy"></p>
+    </div>
+    <div class="pose-actions">
+      <button type="button" id="poseUse" class="primary">照這個姿勢拍</button>
+      <button type="button" id="poseNext" class="secondary">下一個</button>
+      <button type="button" id="poseBack" class="secondary">全部姿勢</button>
+    </div>
+  </div>
 </section>
 
 <section id="review" hidden aria-label="照片預覽">
