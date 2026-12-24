@@ -98,14 +98,14 @@ export const loadPortrait = once(async (preferred) => {
       return { landmarks: r.landmarks[0], world: r.worldLandmarks ? r.worldLandmarks[0] : null };
     },
 
-    /** 回傳 { 名稱: 分數 } 的臉部 blendshape；沒有偵測到臉時回傳 null */
+    /** 回傳 { scores: { 名稱: 分數 }, points: 臉部網格 }；沒有偵測到臉時回傳 null */
     face(video) {
       const r = engine.face.detectForVideo(input(video), stamp());
       const shapes = r.faceBlendshapes && r.faceBlendshapes[0];
-      if (!shapes) return null;
+      if (!shapes || !r.faceLandmarks[0]) return null;
       const scores = {};
       for (const c of shapes.categories) scores[c.categoryName] = c.score;
-      return scores;
+      return { scores, points: r.faceLandmarks[0] };
     },
   };
 });

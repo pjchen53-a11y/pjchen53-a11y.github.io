@@ -3,6 +3,25 @@
 
 export const TIP_GROUPS = [
   {
+    id: 'people',
+    name: '人像引導',
+    tips: [
+      ['先找光，再找背景', '好看的人像先決定於光。讓臉朝向大面積的柔和光源：窗邊、騎樓邊緣、樹蔭邊緣、陰天的天空。'],
+      ['轉一圈找光', '請對方原地慢慢轉一圈，觀察臉上的光，停在眼睛最亮、陰影最柔和的方向。'],
+      ['退後再放大', '離臉太近，臉的中央會被放大。退到一公尺半左右，再用 2 倍鏡頭或事後裁切。'],
+      ['身體側、臉回正', '身體側轉約 30–45°，臉再轉回鏡頭，比正面站直更有線條。'],
+      ['重心放後腳', '請對方把重心放在離鏡頭較遠的那隻腳，身體自然形成曲線，不會僵直。'],
+      ['下巴往前再微收', '下巴先往前伸一點再稍微往下，下顎線條會更清楚；只往後縮反而擠出雙下巴。'],
+      ['手要有事做', '輕碰頭髮、插口袋留出拇指、拿杯子或外套。手側面朝鏡頭比手背好看。'],
+      ['手臂離開身體', '手臂和腰之間留一點空隙，腰線才看得出來。'],
+      ['引導動作，不要喊姿勢', '請對方慢慢走過來、回頭、看遠方再看回鏡頭，在動作之間拍，表情比較自然。'],
+      ['先閉眼再睜開', '容易眨眼的人，請對方先閉眼，數三聲再睜開，睜開的瞬間按快門。'],
+      ['笑容抓第二秒', '大笑過後漸漸收起來的那一刻，通常比剛開始笑時自然。'],
+      ['背景先清乾淨', '注意頭頂後方有沒有電線桿、樹枝、招牌；往旁邊移一步常常就解決了。'],
+      ['每組姿勢多拍幾張', '同一個姿勢換三種：看鏡頭、看旁邊、低頭微笑。'],
+    ],
+  },
+  {
     id: 'composition',
     name: '構圖',
     tips: [
@@ -129,6 +148,7 @@ export const TIP_GROUPS = [
 ];
 
 export const REFERENCES = [
+  'Ward, B., Ward, M., Fried, O., & Paskhover, B. (2018). Nasal Distortion in Short-Distance Photographs: The Selfie Effect. JAMA Facial Plastic Surgery, 20(4), 333–335. https://doi.org/10.1001/jamafacial.2018.0009',
   'Freeman, M. (2007). The Photographer’s Eye: Composition and Design for Better Digital Photos. Focal Press.',
   'Peterson, B. (2016). Understanding Exposure (4th ed.). Amphoto Books.',
   'Langford, M., Fox, A., & Sawdon Smith, R. (2010). Langford’s Basic Photography (9th ed.). Focal Press.',

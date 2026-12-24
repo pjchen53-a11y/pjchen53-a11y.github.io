@@ -9,7 +9,10 @@ import { FILTERS, findFilter, cssFilter, applyFilter } from './filters.js';
 import {
   SubjectTracker, MANUAL, classInfo, pickSubject, detectionAt, frameAdvice, cutSides, boxFromMask,
 } from './subject.js';
-import { analysePose, analyseFace, advise, Stabiliser, HEIGHT_HINT, T as PORTRAIT } from './portrait.js';
+import {
+  analysePose, analyseFace, analyseLight, faceSize, sharpness, shotScore, advise, Stabiliser, HEIGHT_HINT, FACE,
+  T as PORTRAIT,
+} from './portrait.js';
 
 // ── 介面設計參數 ─────────────────────────────
 const SMOOTHING = 0.22;        // 感測器平滑係數
@@ -22,6 +25,11 @@ const TIMERS = [0, 3, 10];
 const DETECT_GAP = 200;        // 兩次人物偵測的最短間隔（毫秒）
 const DETECT_DUTY = 3;         // 偵測間隔至少是單次耗時的幾倍，避免畫面卡頓
 const NO_PERSON_AFTER = 1500;  // 連續這麼久沒偵測到人才顯示「沒有偵測到人」（毫秒）
+const LIGHT_SIDE = 320;        // 分析臉部光線時，畫面縮小到長邊這麼多像素
+const BURST = 5;               // 人像連拍張數，自動挑最好的一張
+const BURST_GAP = 160;         // 連拍每張至少間隔（毫秒）
+const PERSON_RUNS = 3;         // 自動場景連續幾次以人為主體，就切到人像
+const PERSON_GONE = 8000;      // 由自動切過來的人像，多久沒看到人就切回自動（毫秒）
 const TAP_BOX_MS = 5000;       // 點選的主體外框與大小位置建議顯示多久（毫秒）
 const RESEGMENT_AT = 12;       // 點選主體後，手機角度每改變這麼多度就重新量一次外框
 const RESEGMENT_SCALE = 2.5;   // 重新量到的外框寬度與前次相差超過這個倍數就不採用
@@ -56,10 +64,17 @@ const ui = {
   model: $('coachModel'), modelTag: $('modelTag'), modelText: $('modelText'), skeleton: $('skeleton'),
 };
 
+/** 開啟時沿用上次自己選的場景 */
+const FIRST = SCENES.find((s) => s.id === readPref('scene')) || SCENES[0];
+
 const state = {
-  scene: SCENES[0],
-  preset: SCENES[0].presets[0],
-  grid: SCENES[0].grid,
+  scene: FIRST,
+  preset: FIRST.presets[0],
+  grid: FIRST.grid,
+  viaAuto: false,      // 目前的人像場景是由「自動」切過來的
+  zoom: 1,
+  canZoom: false,
+  shooting: false,
   facing: 'environment',
   autoFront: false,
   stream: null,
@@ -93,7 +108,16 @@ function chip(label, pressed, onClick) {
 }
 
 function renderScenes() {
-  ui.scenes.replaceChildren(...SCENES.map((s) => chip(s.name, s === state.scene, () => selectScene(s))));
+  ui.scenes.replaceChildren(...SCENES.map((s) => chip(s.name, s === state.scene, () => pickScene(s))));
+}
+
+/** 使用者自己點場景：記住選擇，下次開啟沿用 */
+function pickScene(scene) {
+  // 自動切到人像後又點回「自動」，代表這次不想拍人，先不再切換
+  auto.stay = Boolean(scene.auto) && state.viaAuto;
+  state.viaAuto = false;
+  writePref('scene', scene.id);
+  selectScene(scene);
 }
 
 function renderPresets() {
@@ -105,6 +129,7 @@ function renderPresets() {
   }
   const chips = state.scene.presets.map((p) => chip(p.name, p === state.preset, () => selectPreset(p)));
   if (state.scene.person) {
+    if (state.canZoom) chips.push(chip('2 倍', state.zoom === 2, () => setZoom(state.zoom === 2 ? 1 : 2)));
     const toggle = chip(det.on ? '人物偵測 開' : '人物偵測 關', det.on, toggleDetection);
     toggle.classList.add('toggle');
     chips.push(toggle);
@@ -116,6 +141,7 @@ function selectScene(scene) {
   state.scene = scene;
   state.grid = scene.grid;
   resetSubject();
+  if (!scene.person && state.zoom !== 1) setZoom(1);
   renderScenes();
   selectPreset(scene.presets[0]);
   drawGrid();
@@ -373,7 +399,8 @@ const det = {
   running: false,
   cycle: 0,
   pose: null,          // 最近一次的人體偵測結果
-  face: { eyesClosed: false, lookingAway: false },
+  face: { eyesClosed: false, lookingAway: false, size: null },
+  light: {},
   closedRuns: 0,
   lastPerson: 0,
   framing: null,
@@ -430,7 +457,8 @@ function clearDetection() {
   det.framing = null;
   det.advice = [];
   det.closedRuns = 0;
-  det.face = { eyesClosed: false, lookingAway: false };
+  det.face = { eyesClosed: false, lookingAway: false, size: null };
+  det.light = {};
   det.stable.reset();
   drawSkeleton(null);
 }
@@ -464,6 +492,10 @@ async function runDetection() {
       }
       continue; // 載入期間場景可能已改變，重新判斷
     }
+    if (state.shooting) { // 連拍選片時把運算資源讓出來
+      await wait(100);
+      continue;
+    }
     const t0 = performance.now();
     try {
       if (mode === 'objects') detectSubject(t0);
@@ -488,13 +520,24 @@ function detectOnce(now) {
 
   // 人體與臉部輪流偵測，每一輪只跑一個模型
   if (det.cycle % 2 === 0 && det.pose) {
-    const face = analyseFace(det.engines.portrait.face(v));
+    const found = det.engines.portrait.face(v);
+    const face = analyseFace(found && found.scores);
     det.closedRuns = face.eyesClosed ? det.closedRuns + 1 : 0;
     // 連續兩次都閉眼才算，單純眨眼不提醒
-    det.face = { eyesClosed: det.closedRuns >= 2, lookingAway: face.lookingAway };
+    det.face = {
+      eyesClosed: det.closedRuns >= 2,
+      lookingAway: face.lookingAway,
+      size: found ? faceSize(found.points, v.videoWidth / v.videoHeight) : null,
+    };
+    det.light = found ? analyseLight(lightFrame(v), found.points) : {};
   } else {
     det.pose = det.engines.portrait.pose(v);
     if (det.pose) det.lastPerson = now;
+    else if (state.viaAuto && now - det.lastPerson > PERSON_GONE) {
+      state.viaAuto = false;
+      selectScene(SCENES.find((s) => s.auto));
+      return;
+    }
     drawSkeleton(det.pose);
   }
 
@@ -502,7 +545,8 @@ function detectOnce(now) {
     det.stable.update([]);
     det.advice = [];
     det.framing = null;
-    det.face = { eyesClosed: false, lookingAway: false };
+    det.face = { eyesClosed: false, lookingAway: false, size: null };
+    det.light = {};
     det.closedRuns = 0;
   } else {
     const live = sensorLive();
@@ -513,6 +557,9 @@ function detectOnce(now) {
       presetId: state.preset.id,
       mirrored: state.facing === 'user',
       face: det.face,
+      light: det.light,
+      zoom: state.zoom,
+      canZoom: state.canZoom && state.zoom === 1,
     }).filter((a) => !a.ok);
     const active = det.stable.update([...list.map((a) => a.id), `framing:${f.framing}`]);
     det.advice = list.filter((a) => active.has(a.id));
@@ -521,8 +568,26 @@ function detectOnce(now) {
   renderModel();
 }
 
+const lightCanvas = document.createElement('canvas');
+const lightCtx = lightCanvas.getContext('2d', { willReadFrequently: true });
+
+/** 縮小的畫面像素，供臉部光線分析 */
+function lightFrame(v) {
+  const k = LIGHT_SIDE / Math.max(v.videoWidth, v.videoHeight);
+  const w = Math.round(v.videoWidth * k);
+  const h = Math.round(v.videoHeight * k);
+  if (lightCanvas.width !== w || lightCanvas.height !== h) {
+    lightCanvas.width = w;
+    lightCanvas.height = h;
+  }
+  lightCtx.drawImage(v, 0, 0, w, h);
+  return lightCtx.getImageData(0, 0, w, h);
+}
+
 // ── 自動場景：依主體的大小與位置算角度 ───────
 const auto = {
+  stay: false,         // 使用者表示這次不拍人，不自動切到人像
+  personRuns: 0,
   tracker: new SubjectTracker(),
   dets: [],            // 最近一次的偵測結果，供點選時比對
   manual: false,       // 主體是使用者點選、偵測模型不認得的東西
@@ -540,6 +605,7 @@ function resetSubject() {
   auto.manual = false;
   auto.measuredAt = null;
   auto.analysing = false;
+  auto.personRuns = 0;
   auto.epoch += 1;
 }
 
@@ -582,10 +648,23 @@ function detectSubject(now) {
   } else {
     auto.dets = det.engines.objects.detect(v);
     auto.tracker.update(pickSubject(auto.dets, auto.tracker.lost ? null : auto.tracker), sensorContext(now));
+    if (switchToPortrait(now)) return;
   }
   syncSubject();
   updateFrameAdvice(now);
   renderModel();
+}
+
+/** 主體是人時，改用人像場景的完整建議（取景、姿勢、光線）；人離開後會自動切回來 */
+function switchToPortrait(now) {
+  const { cls, lost } = auto.tracker;
+  auto.personRuns = cls === 'person' && !lost ? auto.personRuns + 1 : 0;
+  if (auto.stay || auto.personRuns < PERSON_RUNS || det.failed.portrait || !det.on) return false;
+  state.viaAuto = true;
+  det.lastPerson = now + 5000; // 人像模型載入需要時間，先不算進「沒看到人」
+  selectScene(SCENES.find((s) => s.person));
+  notify('看到人了，已切到「人像」', 3000);
+  return true;
 }
 
 /** 點選的主體沒有辦法連續追蹤：手機換了角度才在畫面中央重新量一次，讓形狀推算更準 */
@@ -851,12 +930,38 @@ async function startCamera() {
   ui.video.srcObject = stream;
   ui.video.classList.toggle('mirror', state.facing === 'user');
   ui.skeleton.classList.toggle('mirror', state.facing === 'user');
+  await initZoom();
   await ui.video.play().catch(() => {});
   layoutFrame();
   syncDetection();
 }
 
+/** 相機支援變焦時才提供「2 倍」；重新開啟相機後沿用目前倍率 */
+async function initZoom() {
+  const track = state.stream.getVideoTracks()[0];
+  const caps = track && track.getCapabilities ? track.getCapabilities() : {};
+  state.canZoom = Boolean(caps.zoom) && caps.zoom.min <= 1 && caps.zoom.max >= 2;
+  if (!state.canZoom) state.zoom = 1;
+  else if (state.zoom !== 1) await setZoom(state.zoom);
+  renderPresets();
+}
+
+async function setZoom(zoom) {
+  const track = state.stream && state.stream.getVideoTracks()[0];
+  if (!track) return;
+  try {
+    await track.applyConstraints({ advanced: [{ zoom }] });
+    state.zoom = zoom;
+  } catch {
+    state.canZoom = false;
+    state.zoom = 1;
+    notify('這支手機的瀏覽器不能切換倍率，請退後拍再裁切。', 4000);
+  }
+  renderPresets();
+}
+
 async function setFacing(facing) {
+  if (facing !== state.facing) state.zoom = 1;
   state.facing = facing;
   state.wasOk = null;
   try {
@@ -927,7 +1032,8 @@ function exposureHint() {
   const n = 64 * 48;
   const mean = sum / n;
   if (bright / n > 0.15) return '亮部過曝：避開強光源，或換個方向取景';
-  if (edge / eN > 120 && centre / cN < 0.55 * (edge / eN)) return '可能逆光：主體偏暗，換個方向或讓主體面向光源';
+  // 人像場景已經直接分析臉部，不再用畫面中央粗估逆光
+  if (!det.pose && edge / eN > 120 && centre / cN < 0.55 * (edge / eN)) return '可能逆光：主體偏暗，換個方向或讓主體面向光源';
   if (mean < 40) return '畫面偏暗：靠近光源，並找支撐物穩住手機';
   return '';
 }
@@ -951,6 +1057,68 @@ function refreshHint() {
 // ── 拍照 ─────────────────────────────────────
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
+function grabFrame() {
+  const canvas = document.createElement('canvas');
+  canvas.width = ui.video.videoWidth;
+  canvas.height = ui.video.videoHeight;
+  canvas.getContext('2d').drawImage(ui.video, 0, 0);
+  return canvas;
+}
+
+const cropCanvas = document.createElement('canvas');
+cropCanvas.width = 96;
+cropCanvas.height = 96;
+const cropCtx = cropCanvas.getContext('2d', { willReadFrequently: true });
+
+/** 臉部（沒有臉時為畫面中央）的清晰度 */
+function faceSharpness(canvas, points) {
+  let [x, y, w, h] = [0.35, 0.35, 0.3, 0.3];
+  if (points) {
+    const { left, right, top, chin } = FACE;
+    x = points[left].x; w = points[right].x - x;
+    y = points[top].y; h = points[chin].y - y;
+  }
+  cropCtx.drawImage(canvas, x * canvas.width, y * canvas.height, Math.max(1, w * canvas.width), Math.max(1, h * canvas.height), 0, 0, 96, 96);
+  return sharpness(cropCtx.getImageData(0, 0, 96, 96));
+}
+
+/** 人像連拍，邊拍邊評分，只留下目前最好的一張，避免佔用太多記憶體 */
+async function captureBest(engine) {
+  state.shooting = true;
+  notify('連拍中，手機先別動', 1500);
+  let best = null;
+  let bestScore = -Infinity;
+  let bestFace = null;
+  try {
+    for (let i = 0; i < BURST; i++) {
+      const t0 = performance.now();
+      const canvas = grabFrame();
+      let found = null;
+      let score = -Infinity;
+      try {
+        found = engine.face(canvas);
+        score = shotScore(found && found.scores, faceSharpness(canvas, found && found.points));
+      } catch (err) {
+        console.warn('選片評分失敗', err);
+      }
+      const loser = !best || score > bestScore ? best : canvas;
+      if (loser !== canvas) {
+        best = canvas;
+        bestScore = score;
+        bestFace = found;
+      }
+      if (loser) loser.width = 0; // 立即釋放落選照片的記憶體
+      if (i < BURST - 1) await wait(Math.max(0, BURST_GAP - (performance.now() - t0)));
+    }
+  } finally {
+    state.shooting = false;
+    state.noticeUntil = 0;
+    showHint('');
+  }
+  const closed = Boolean(bestFace) && analyseFace(bestFace.scores).eyesClosed;
+  return { canvas: best, note: closed ? '眼睛可能閉著，建議重拍' : `連拍 ${BURST} 張選最佳` };
+}
+
 async function shoot() {
   if (state.busy || !state.stream || !ui.video.videoWidth) return;
   state.busy = true;
@@ -963,23 +1131,21 @@ async function shoot() {
     }
     ui.countdown.hidden = true;
 
-    const canvas = document.createElement('canvas');
-    canvas.width = ui.video.videoWidth;
-    canvas.height = ui.video.videoHeight;
-    const ctx = canvas.getContext('2d');
-    ctx.drawImage(ui.video, 0, 0);
     ui.flash.classList.remove('go');
     void ui.flash.offsetWidth;
     ui.flash.classList.add('go');
+    const engine = state.scene.person && det.on ? det.engines.portrait : null;
+    const { canvas, note } = engine ? await captureBest(engine) : { canvas: grabFrame(), note: '' };
 
     if (state.filter.ops.length) {
+      const ctx = canvas.getContext('2d');
       const image = ctx.getImageData(0, 0, canvas.width, canvas.height);
       applyFilter(image.data, state.filter.ops);
       ctx.putImageData(image, 0, 0);
     }
 
     const blob = await new Promise((r) => canvas.toBlob(r, 'image/jpeg', 0.95));
-    if (blob) openReview(blob, canvas.width, canvas.height);
+    if (blob) openReview(blob, canvas.width, canvas.height, note);
   } finally {
     state.busy = false;
     ui.shutter.disabled = false;
@@ -992,7 +1158,7 @@ function fileName() {
   return `photo-${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}.jpg`;
 }
 
-function openReview(blob, w, h) {
+function openReview(blob, w, h, note = '') {
   closeReview();
   const file = new File([blob], fileName(), { type: 'image/jpeg' });
   state.photo = { file, url: URL.createObjectURL(blob) };
@@ -1002,7 +1168,7 @@ function openReview(blob, w, h) {
   const iosTip = isIOS && !native ? '・長按照片可「儲存到照片」' : '';
   const tone = state.filter.ops.length ? `・${state.filter.name}濾鏡` : '';
   const subject = state.scene.auto && auto.tracker.cls ? `（${classInfo(auto.tracker.cls).name}）` : '';
-  ui.reviewMeta.textContent = `${state.scene.name}${subject}／${state.preset.name}${angle}${tone}・${w} × ${h}${iosTip}`;
+  ui.reviewMeta.textContent = `${state.scene.name}${subject}／${state.preset.name}${angle}${tone}${note && `・${note}`}・${w} × ${h}${iosTip}`;
   ui.btnShare.hidden = !(navigator.canShare && navigator.canShare({ files: [file] }));
   ui.btnSave.disabled = false;
   ui.btnSave.textContent = native ? '存到相簿' : '下載照片';

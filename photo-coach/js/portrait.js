@@ -35,6 +35,12 @@ export const T = {
   highAngle: -15,        // 鏡頭仰角低於此值（度）視為由上往下拍
   lowAngle: 12,          // 鏡頭仰角高於此值（度）視為由下往上拍
   levelRoll: 2,          // 手機水平偏差在此範圍內才判斷肩線傾斜
+  eyesLow: 0.48,         // 半身／特寫時眼睛低於畫面高度的此比例，建議放到上方三分之一線
+  faceTooBig: 0.3,       // 臉長（髮際到下巴）佔畫面長邊超過此比例（以 1 倍鏡頭計），視為拍得太近
+  splitStops: 1.3,       // 左右臉頰受光相差超過幾級（EV）視為明暗差太大
+  faceClipped: 0.25,     // 臉部取樣點過曝（≥ 250）的比例上限
+  backClipped: 0.25,     // 逆光：臉旁背景過曝的比例下限
+  backlitFace: 110,      // 逆光：臉部平均亮度低於此值（0–255）
 };
 
 const DEG = 180 / Math.PI;
@@ -157,6 +163,101 @@ export function analyseFace(scores) {
   return { eyesClosed, lookingAway: !eyesClosed && Math.max(sideways, vertical) > T.gaze };
 }
 
+// ── 臉部光線 ─────────────────────────────────
+/** 臉部網格（478 點）中用到的點；左右以影像為準 */
+export const FACE = { top: 10, chin: 152, left: 234, right: 454, cheekLeft: 50, cheekRight: 280, forehead: 151 };
+
+/** 臉長（髮際到下巴）佔影像長邊的比例；pts 為臉部網格，座標為影像比例 */
+export function faceSize(pts, aspect) {
+  const a = pts[FACE.top];
+  const b = pts[FACE.chin];
+  return Math.hypot((a.x - b.x) * aspect, a.y - b.y) / Math.max(aspect, 1);
+}
+
+const luma = (d, i) => 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2]; // ITU-R BT.601
+
+/** 以 (cx, cy) 為中心、半徑 r 像素的圓內統計：平均亮度、平均線性光量、過曝比例 */
+function patch(img, cx, cy, r) {
+  const { data, width, height } = img;
+  let n = 0; let sum = 0; let linear = 0; let clipped = 0;
+  for (let y = Math.max(0, Math.floor(cy - r)); y <= Math.min(height - 1, cy + r); y++) {
+    for (let x = Math.max(0, Math.floor(cx - r)); x <= Math.min(width - 1, cx + r); x++) {
+      if ((x - cx) ** 2 + (y - cy) ** 2 > r * r) continue;
+      const l = luma(data, (y * width + x) * 4);
+      n += 1;
+      sum += l;
+      linear += (l / 255) ** 2.2; // 近似 sRGB 解碼，比較受光量時要用線性值
+      if (l >= 250) clipped += 1;
+    }
+  }
+  return n ? { mean: sum / n, linear: linear / n, clipped: clipped / n } : null;
+}
+
+/**
+ * 分析臉上的光。img 為縮小後的畫面 { data, width, height }（RGBA），pts 為臉部網格。
+ * 左右明暗差是同一張臉自己比，不受膚色影響；逆光要求背景真的過曝，避免把深膚色誤判為逆光。
+ */
+export function analyseLight(img, pts) {
+  const at = (i) => ({ x: pts[i].x * img.width, y: pts[i].y * img.height });
+  const l = at(FACE.left); const r = at(FACE.right);
+  const faceW = Math.hypot(r.x - l.x, r.y - l.y);
+  const radius = Math.max(1.5, faceW * 0.08);
+  const spots = [FACE.cheekLeft, FACE.cheekRight, FACE.forehead].map((i) => { const p = at(i); return patch(img, p.x, p.y, radius); });
+  if (faceW < 12 || spots.some((s) => !s)) return { backlit: false, clipped: false, split: false, stops: 0 };
+
+  const [cl, cr] = spots;
+  const mean = spots.reduce((s, p) => s + p.mean, 0) / spots.length;
+  const clipped = spots.reduce((s, p) => s + p.clipped, 0) / spots.length;
+  const stops = Math.abs(Math.log2((cl.linear + 1e-4) / (cr.linear + 1e-4)));
+
+  // 背景：臉的左右兩側、從畫面頂端到下巴，避開頭髮
+  const chin = at(FACE.chin).y;
+  let n = 0; let blown = 0;
+  for (let y = 0; y < Math.min(img.height, chin); y += 2) {
+    for (let x = 0; x < img.width; x += 2) {
+      if (x > l.x - faceW * 0.5 && x < r.x + faceW * 0.5) continue;
+      n += 1;
+      if (luma(img.data, (y * img.width + x) * 4) >= 250) blown += 1;
+    }
+  }
+  return {
+    stops,
+    split: stops > T.splitStops,
+    clipped: clipped > T.faceClipped,
+    backlit: n > 50 && blown / n > T.backClipped && mean < T.backlitFace,
+  };
+}
+
+// ── 連拍選片 ─────────────────────────────────
+/** 臉部清晰度：灰階拉普拉斯的平均強度，越大越清楚。img 為裁切並縮放到固定大小的臉部 */
+export function sharpness({ data, width, height }) {
+  let sum = 0; let n = 0;
+  for (let y = 1; y < height - 1; y++) {
+    for (let x = 1; x < width - 1; x++) {
+      const i = (y * width + x) * 4;
+      sum += Math.abs(4 * luma(data, i) - luma(data, i - 4) - luma(data, i + 4)
+        - luma(data, i - width * 4) - luma(data, i + width * 4));
+      n += 1;
+    }
+  }
+  return n ? sum / n : 0;
+}
+
+/**
+ * 替一張照片打分數，越高越好：睜眼最重要，其次是清晰、看鏡頭、笑容。
+ * scores 為臉部 blendshape 分數（沒偵測到臉時為 null），sharp 為 sharpness() 的結果。
+ */
+export function shotScore(scores, sharp) {
+  const clear = 0.5 * Math.log2(1 + sharp);
+  if (!scores) return clear - 4;
+  const s = (k) => scores[k] || 0;
+  const blink = Math.max(s('eyeBlinkLeft'), s('eyeBlinkRight'));
+  const open = 1 - Math.max(0, Math.min(1, (blink - 0.35) / 0.3)); // 0.35 以下視為全開，0.65 以上視為閉眼
+  const smile = (s('mouthSmileLeft') + s('mouthSmileRight')) / 2;
+  const away = analyseFace(scores).lookingAway ? 1 : 0;
+  return 3 * open + clear - 0.7 * away + 0.6 * smile;
+}
+
 export const FRAMING_NAME = { full: '全身', knee: '七分身', half: '半身', close: '特寫' };
 
 export const HEIGHT_HINT = {
@@ -168,16 +269,30 @@ export const HEIGHT_HINT = {
 
 /**
  * 依特徵產生建議，重要的排前面。
- * ctx：{ elev, roll（度，沒有感測器時為 null）, presetId, mirrored, face }
+ * ctx：{ elev, roll（度，沒有感測器時為 null）, presetId, mirrored, face, light, zoom, canZoom }
  * 回傳 [{ id, text, ok }]；沒有問題時回傳一則 ok: true 的取景提示。
  */
 export function advise(f, ctx = {}) {
-  const { elev = null, roll = null, presetId = 'eye', mirrored = false, face = {} } = ctx;
+  const {
+    elev = null, roll = null, presetId = 'eye', mirrored = false, face = {}, light = {}, zoom = 1, canZoom = false,
+  } = ctx;
   const levelPreset = presetId === 'eye';
   const out = [];
   const add = (id, text) => out.push({ id, text, ok: false });
 
   if (face.eyesClosed) add('eyesClosed', '對方閉眼了，等睜開眼睛再拍');
+
+  // 光線與距離對臉的影響最大，排在構圖與姿勢前面
+  if (light.backlit) add('backlit', '逆光，臉太暗：請對方轉向光源，或你換到另一側拍');
+  else if (light.clipped) add('faceClipped', '臉上有過曝的亮塊：離開直射的陽光，移到陰影或屋簷下');
+  else if (light.split && Math.abs(f.turn) <= T.turned) {
+    add('splitLight', '左右臉明暗差很大：請對方把臉轉向亮的一邊。刻意要側光就不用改');
+  }
+  if (face.size != null && face.size / zoom > T.faceTooBig) {
+    add('tooClose', canZoom
+      ? '離臉太近，鼻子會顯大：退後一步，再按「2 倍」'
+      : '離臉太近，鼻子會顯大：退後一步，拍完再裁切');
+  }
 
   if (f.headTop != null) {
     const cut = f.framing === 'close'
@@ -199,6 +314,8 @@ export function advise(f, ctx = {}) {
     add('headroom', levelPreset
       ? '頭頂留白太多：把手機放低一點（保持直立，不要往下傾），或再靠近'
       : '頭頂留白太多：鏡頭往下一點，或再靠近');
+  } else if ((f.framing === 'half' || f.framing === 'close') && f.eyeY != null && f.eyeY > T.eyesLow) {
+    add('eyesLow', '眼睛太低：把眼睛放到畫面上方三分之一的線附近');
   }
 
   if (Math.abs(f.turn) > T.turned && f.noseX != null) {
