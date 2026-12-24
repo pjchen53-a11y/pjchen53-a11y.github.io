@@ -1,5 +1,5 @@
 // 離線支援：有網路時抓最新版並更新快取，沒網路時用快取。
-const CACHE = 'photo-coach-v4';
+const CACHE = 'photo-coach-v5';
 const SHELL = [
   './',
   './index.html',
@@ -11,6 +11,7 @@ const SHELL = [
   './js/detect.js',
   './js/portrait.js',
   './js/filters.js',
+  './js/subject.js',
   './manifest.webmanifest',
   './icons/icon.svg',
   './icons/icon-192.png',

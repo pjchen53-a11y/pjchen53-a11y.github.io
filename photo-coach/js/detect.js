@@ -1,4 +1,5 @@
-// 人物偵測：載入 MediaPipe 推論引擎與模型（都在 App 內，不連網），對相機畫面做人體與臉部偵測。
+// 偵測：載入 MediaPipe 推論引擎與模型（都在 App 內，不連網），對相機畫面做人體、臉部與物體偵測。
+// 各功能的模型分開載入，沒用到的場景不會載入。
 // 引擎與模型由 scripts/fetch-vendor.sh 下載到 web/vendor/mediapipe/。
 
 // 以這個模組的位置為基準算出絕對網址：動態 import 與 fetch 的相對路徑基準不同
@@ -12,17 +13,50 @@ const CPU_INPUT_SIDE = 640;
 const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent)
   || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 
-let loading = null;
-
-/** 載入一次後重複使用；失敗時下次呼叫會重試 */
-export function loadDetector(preferred) {
-  if (!loading) loading = create(preferred).catch((err) => { loading = null; throw err; });
-  return loading;
+/** 包成「只載入一次」；失敗時下次呼叫會重試 */
+function once(create) {
+  let loading = null;
+  return (...args) => {
+    if (!loading) loading = create(...args).catch((err) => { loading = null; throw err; });
+    return loading;
+  };
 }
 
-async function create(preferred) {
+const loadRuntime = once(async () => {
   const vision = await import(`${BASE}/vision_bundle.js`);
   const fileset = await vision.FilesetResolver.forVisionTasks(`${BASE}/wasm`);
+  return { vision, fileset };
+});
+
+let lastTs = 0;
+/** 引擎要求時間戳嚴格遞增 */
+function stamp() {
+  lastTs = Math.max(lastTs + 1, Math.round(performance.now()));
+  return lastTs;
+}
+
+/** 產生一個把畫面縮小到長邊 CPU_INPUT_SIDE 的函式；偵測結果以比例值使用，不受縮放影響 */
+function shrinker() {
+  const small = document.createElement('canvas');
+  const ctx = small.getContext('2d');
+  return (video) => {
+    const w = video.videoWidth || video.width;
+    const h = video.videoHeight || video.height;
+    const k = Math.min(1, CPU_INPUT_SIDE / Math.max(w, h));
+    const sw = Math.round(w * k);
+    const sh = Math.round(h * k);
+    if (small.width !== sw || small.height !== sh) {
+      small.width = sw;
+      small.height = sh;
+    }
+    ctx.drawImage(video, 0, 0, sw, sh);
+    return small;
+  };
+}
+
+// ── 人像：人體姿態與臉部 ─────────────────────
+export const loadPortrait = once(async (preferred) => {
+  const { vision, fileset } = await loadRuntime();
 
   const build = async (delegate) => {
     const options = (model) => ({
@@ -51,30 +85,8 @@ async function create(preferred) {
     }
   }
 
-  let lastTs = 0;
-  const stamp = () => {
-    // 引擎要求時間戳嚴格遞增
-    lastTs = Math.max(lastTs + 1, Math.round(performance.now()));
-    return lastTs;
-  };
-
-  // CPU 推論前先縮小畫面；關節點座標是比例值，不受縮放影響
-  const small = document.createElement('canvas');
-  const smallCtx = small.getContext('2d');
-  const input = (video) => {
-    if (engine.delegate !== 'CPU') return video;
-    const w = video.videoWidth || video.width;
-    const h = video.videoHeight || video.height;
-    const k = Math.min(1, CPU_INPUT_SIDE / Math.max(w, h));
-    const sw = Math.round(w * k);
-    const sh = Math.round(h * k);
-    if (small.width !== sw || small.height !== sh) {
-      small.width = sw;
-      small.height = sh;
-    }
-    smallCtx.drawImage(video, 0, 0, sw, sh);
-    return small;
-  };
+  const shrink = shrinker();
+  const input = (video) => (engine.delegate === 'CPU' ? shrink(video) : video);
 
   return {
     delegate: engine.delegate,
@@ -96,4 +108,56 @@ async function create(preferred) {
       return scores;
     },
   };
-}
+});
+
+// ── 物體：種類與外框 ─────────────────────────
+// 固定用 CPU：int8 模型在 GPU 上不會報錯，但什麼都偵測不到。
+export const loadObjects = once(async () => {
+  const { vision, fileset } = await loadRuntime();
+  const detector = await vision.ObjectDetector.createFromOptions(fileset, {
+    baseOptions: { modelAssetPath: `${BASE}/efficientdet_lite0.tflite`, delegate: 'CPU' },
+    runningMode: 'VIDEO', scoreThreshold: 0.35, maxResults: 8,
+  });
+  const shrink = shrinker();
+
+  return {
+    /** 回傳 [{ cls, score, box }]，box 為影像寬高的比例 */
+    detect(video) {
+      const img = shrink(video);
+      const r = detector.detectForVideo(img, stamp());
+      const out = [];
+      for (const d of r.detections) {
+        const c = d.categories[0];
+        const b = d.boundingBox;
+        if (!c || !b || !/^[a-z]/.test(c.categoryName)) continue; // 標籤檔中的 ??? 為保留項目
+        const x = Math.max(0, b.originX / img.width);
+        const y = Math.max(0, b.originY / img.height);
+        const w = Math.min(1, (b.originX + b.width) / img.width) - x;
+        const h = Math.min(1, (b.originY + b.height) / img.height) - y;
+        if (w > 0 && h > 0) out.push({ cls: c.categoryName, score: c.score, box: { x, y, w, h } });
+      }
+      return out;
+    },
+  };
+});
+
+// ── 點選分割：抓出使用者點的任何東西 ─────────
+export const loadSegmenter = once(async () => {
+  const { vision, fileset } = await loadRuntime();
+  const segmenter = await vision.InteractiveSegmenterLegacy.createFromOptions(fileset, {
+    baseOptions: { modelAssetPath: `${BASE}/magic_touch.tflite`, delegate: 'CPU' },
+    outputConfidenceMasks: true, outputCategoryMask: false,
+  });
+  const shrink = shrinker();
+
+  return {
+    /** point 為影像寬高的比例；回傳 { mask, width, height }，mask 每像素 0–1 */
+    segment(video, point) {
+      const r = segmenter.segment(shrink(video), { keypoint: point });
+      const m = r.confidenceMasks[0];
+      const result = { mask: m.getAsFloat32Array().slice(), width: m.width, height: m.height };
+      r.close();
+      return result;
+    },
+  };
+});

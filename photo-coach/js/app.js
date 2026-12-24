@@ -4,8 +4,11 @@ import {
   upVector, smooth, elevation, rollDeviation, flatTilt, coach, message, formatAngle,
   ROLL_TOL, DEG,
 } from './angle.js';
-import { loadDetector } from './detect.js';
+import { loadPortrait, loadObjects, loadSegmenter } from './detect.js';
 import { FILTERS, findFilter, cssFilter, applyFilter } from './filters.js';
+import {
+  SubjectTracker, MANUAL, classInfo, pickSubject, detectionAt, frameAdvice, cutSides, boxFromMask,
+} from './subject.js';
 import { analysePose, analyseFace, advise, Stabiliser, HEIGHT_HINT, T as PORTRAIT } from './portrait.js';
 
 // ── 介面設計參數 ─────────────────────────────
@@ -19,6 +22,9 @@ const TIMERS = [0, 3, 10];
 const DETECT_GAP = 200;        // 兩次人物偵測的最短間隔（毫秒）
 const DETECT_DUTY = 3;         // 偵測間隔至少是單次耗時的幾倍，避免畫面卡頓
 const NO_PERSON_AFTER = 1500;  // 連續這麼久沒偵測到人才顯示「沒有偵測到人」（毫秒）
+const TAP_BOX_MS = 5000;       // 點選的主體外框與大小位置建議顯示多久（毫秒）
+const RESEGMENT_AT = 12;       // 點選主體後，手機角度每改變這麼多度就重新量一次外框
+const RESEGMENT_SCALE = 2.5;   // 重新量到的外框寬度與前次相差超過這個倍數就不採用
 
 // 包成 Android App 時由原生端注入；在一般瀏覽器中為 null
 const native = window.PhotoCoachNative || null;
@@ -91,6 +97,12 @@ function renderScenes() {
 }
 
 function renderPresets() {
+  if (state.scene.auto) {
+    const chips = [chip(state.preset.name, !state.preset.pending, () => {})];
+    if (auto.tracker.box || auto.manual) chips.push(chip('重新判斷', false, restartSubject));
+    ui.presets.replaceChildren(...chips);
+    return;
+  }
   const chips = state.scene.presets.map((p) => chip(p.name, p === state.preset, () => selectPreset(p)));
   if (state.scene.person) {
     const toggle = chip(det.on ? '人物偵測 開' : '人物偵測 關', det.on, toggleDetection);
@@ -103,6 +115,7 @@ function renderPresets() {
 function selectScene(scene) {
   state.scene = scene;
   state.grid = scene.grid;
+  resetSubject();
   renderScenes();
   selectPreset(scene.presets[0]);
   drawGrid();
@@ -214,6 +227,7 @@ function describeRange({ min, max }) {
 const pct = (deg) => ((90 - Math.max(-90, Math.min(90, deg))) / 180) * 100;
 
 function updateBand() {
+  ui.band.hidden = Boolean(state.preset.pending);
   const top = pct(state.preset.max);
   const height = Math.max(2.5, pct(state.preset.min) - top);
   ui.band.style.top = `${Math.min(top, 100 - height)}%`;
@@ -223,7 +237,7 @@ function updateBand() {
 function showStaticCoach() {
   ui.coach.classList.remove('ok');
   ui.shutter.classList.remove('ready');
-  ui.main.textContent = `${state.scene.name}・${state.preset.name}`;
+  ui.main.textContent = state.preset.pending ? '對準要拍的東西' : `${state.scene.name}・${state.preset.name}`;
 }
 
 // ── 感測器 ───────────────────────────────────
@@ -284,7 +298,7 @@ function tick(now) {
 
   ui.gauge.hidden = false;
   ui.marker.style.top = `${pct(elev)}%`;
-  ui.gauge.classList.toggle('ok', c.pitch === 0);
+  ui.gauge.classList.toggle('ok', c.pitch === 0 && !state.preset.pending);
 
   if (c.steep) {
     // 俯拍／仰拍：圓形水平儀，氣泡往偏高的一側移動
@@ -308,12 +322,12 @@ function tick(now) {
   if (now - state.lastText > 120) {
     state.lastText = now;
     ui.read.textContent = formatAngle(elev);
-    ui.main.textContent = message(c);
-    ui.coach.classList.toggle('ok', c.ok);
-    ui.shutter.classList.toggle('ready', c.ok);
+    ui.main.textContent = state.preset.pending ? '對準要拍的東西，我來算角度' : message(c);
+    ui.coach.classList.toggle('ok', c.ok && !state.preset.pending);
+    ui.shutter.classList.toggle('ready', c.ok && !state.preset.pending);
   }
 
-  announce(c, now);
+  if (!state.preset.pending) announce(c, now);
 }
 
 function announce(c, now) {
@@ -351,12 +365,12 @@ function stopSpeaking() {
   else if ('speechSynthesis' in window) speechSynthesis.cancel();
 }
 
-// ── 人物偵測：依被拍者的取景與姿勢給建議 ─────
+// ── 偵測迴圈：人像場景看姿勢，自動場景看主體的大小與位置 ─────
 const det = {
   on: readPref('detect') !== 'off',
-  engine: null,
+  engines: { portrait: null, objects: null },
+  failed: { portrait: false, objects: false },
   running: false,
-  failed: false,
   cycle: 0,
   pose: null,          // 最近一次的人體偵測結果
   face: { eyesClosed: false, lookingAway: false },
@@ -378,12 +392,21 @@ function writePref(key, value) {
   try { localStorage.setItem(key, value); } catch { /* 無法儲存偏好設定時照常運作 */ }
 }
 
-const wantDetection = () => state.started && Boolean(state.stream) && Boolean(state.scene.person)
-  && det.on && !det.failed && document.visibilityState === 'visible';
+/** 目前場景需要哪一種偵測；不需要時為 null */
+function detectMode() {
+  if (state.scene.auto) return 'objects';
+  return state.scene.person && det.on ? 'portrait' : null;
+}
+
+function wantDetection() {
+  const mode = detectMode();
+  return state.started && Boolean(state.stream) && mode !== null && !det.failed[mode]
+    && document.visibilityState === 'visible';
+}
 
 function toggleDetection() {
   det.on = !det.on;
-  det.failed = false;
+  det.failed.portrait = false;
   writePref('detect', det.on ? 'on' : 'off');
   renderPresets();
   syncDetection();
@@ -412,49 +435,50 @@ function clearDetection() {
   drawSkeleton(null);
 }
 
-async function runDetection() {
-  try {
-    if (!det.engine) {
-      // 網址加上 ?delegate=CPU 或 ?delegate=GPU 可強制指定推論方式（除錯用）
-      const forced = new URLSearchParams(location.search).get('delegate');
-      det.engine = await loadDetector(forced === 'CPU' || forced === 'GPU' ? forced : undefined);
-    }
-  } catch (err) {
-    console.warn('人物偵測載入失敗', err);
-    det.running = false;
-    det.failed = true;
-    notify('人物偵測無法啟動，其他功能不受影響。', 6000);
-    renderModel();
-    return;
-  }
+const DETECT_NAME = { portrait: '人物偵測', objects: '物體辨識' };
 
+async function loadEngine(mode) {
+  if (mode === 'objects') return loadObjects();
+  // 網址加上 ?delegate=CPU 或 ?delegate=GPU 可強制指定人像的推論方式（除錯用）
+  const forced = new URLSearchParams(location.search).get('delegate');
+  return loadPortrait(forced === 'CPU' || forced === 'GPU' ? forced : undefined);
+}
+
+function disableDetection(mode, reason) {
+  det.failed[mode] = true;
+  clearDetection();
+  notify(`${DETECT_NAME[mode]}${reason}，其他功能不受影響。`, 6000);
+}
+
+/** 偵測迴圈：每一輪依目前場景決定跑哪一種偵測，不需要時結束 */
+async function runDetection() {
   let errors = 0;
-  const step = () => {
-    if (!wantDetection()) {
-      det.running = false;
-      clearDetection();
-      renderModel();
-      return;
+  while (wantDetection()) {
+    const mode = detectMode();
+    if (!det.engines[mode]) {
+      try {
+        det.engines[mode] = await loadEngine(mode);
+      } catch (err) {
+        console.warn(`${DETECT_NAME[mode]}載入失敗`, err);
+        disableDetection(mode, '無法啟動');
+      }
+      continue; // 載入期間場景可能已改變，重新判斷
     }
     const t0 = performance.now();
     try {
-      detectOnce(t0);
+      if (mode === 'objects') detectSubject(t0);
+      else detectOnce(t0);
       errors = 0;
     } catch (err) {
-      console.warn('人物偵測發生錯誤', err);
+      console.warn(`${DETECT_NAME[mode]}發生錯誤`, err);
       errors += 1;
-      if (errors >= 5) {
-        det.running = false;
-        det.failed = true;
-        clearDetection();
-        notify('人物偵測發生錯誤，已停用；其他功能不受影響。', 6000);
-        renderModel();
-        return;
-      }
+      if (errors >= 5) disableDetection(mode, '發生錯誤，已停用');
     }
-    setTimeout(step, Math.max(DETECT_GAP, (performance.now() - t0) * DETECT_DUTY));
-  };
-  step();
+    await wait(Math.max(DETECT_GAP, (performance.now() - t0) * DETECT_DUTY));
+  }
+  det.running = false;
+  clearDetection();
+  renderModel();
 }
 
 function detectOnce(now) {
@@ -464,12 +488,12 @@ function detectOnce(now) {
 
   // 人體與臉部輪流偵測，每一輪只跑一個模型
   if (det.cycle % 2 === 0 && det.pose) {
-    const face = analyseFace(det.engine.face(v));
+    const face = analyseFace(det.engines.portrait.face(v));
     det.closedRuns = face.eyesClosed ? det.closedRuns + 1 : 0;
     // 連續兩次都閉眼才算，單純眨眼不提醒
     det.face = { eyesClosed: det.closedRuns >= 2, lookingAway: face.lookingAway };
   } else {
-    det.pose = det.engine.pose(v);
+    det.pose = det.engines.portrait.pose(v);
     if (det.pose) det.lastPerson = now;
     drawSkeleton(det.pose);
   }
@@ -497,9 +521,212 @@ function detectOnce(now) {
   renderModel();
 }
 
-/** 更新教練卡片上的「模特兒」那一行 */
+// ── 自動場景：依主體的大小與位置算角度 ───────
+const auto = {
+  tracker: new SubjectTracker(),
+  dets: [],            // 最近一次的偵測結果，供點選時比對
+  manual: false,       // 主體是使用者點選、偵測模型不認得的東西
+  manualUntil: 0,
+  measuredAt: null,    // 點選主體最近一次量外框時的手機仰角
+  analysing: false,
+  epoch: 0,            // 每次換主體加一，讓進行中的點選分析知道自己已過期
+};
+
+const PENDING = SCENES.find((s) => s.auto).presets[0];
+
+function resetSubject() {
+  auto.tracker.reset();
+  auto.dets = [];
+  auto.manual = false;
+  auto.measuredAt = null;
+  auto.analysing = false;
+  auto.epoch += 1;
+}
+
+function restartSubject() {
+  resetSubject();
+  det.advice = [];
+  det.stable.reset();
+  drawSubject(null);
+  syncSubject();
+  renderModel();
+}
+
+function sensorContext(now) {
+  const live = sensorLive() && state.elev != null;
+  return {
+    now,
+    elev: live ? state.elev : null,
+    roll: live ? rollDeviation(state.up) : 0,
+    aspect: ui.video.videoWidth / ui.video.videoHeight,
+  };
+}
+
+/** 建議有變動時，把它套用成目前的角度目標 */
+function syncSubject() {
+  const next = auto.tracker.rec || PENDING;
+  if (state.preset === next) {
+    renderPresets();
+    return;
+  }
+  selectPreset(next);
+  if (!next.pending) speak(`${classInfo(auto.tracker.cls).name}，建議${next.name}`);
+}
+
+function detectSubject(now) {
+  const v = ui.video;
+  if (v.readyState < 2 || !v.videoWidth || auto.analysing) return;
+
+  if (auto.manual) {
+    followManual(now);
+  } else {
+    auto.dets = det.engines.objects.detect(v);
+    auto.tracker.update(pickSubject(auto.dets, auto.tracker.lost ? null : auto.tracker), sensorContext(now));
+  }
+  syncSubject();
+  updateFrameAdvice(now);
+  renderModel();
+}
+
+/** 點選的主體沒有辦法連續追蹤：手機換了角度才在畫面中央重新量一次，讓形狀推算更準 */
+function followManual(now) {
+  const ctx = sensorContext(now);
+  const moved = ctx.elev != null && auto.measuredAt != null && Math.abs(ctx.elev - auto.measuredAt) >= RESEGMENT_AT;
+  if (moved && state.shake < SHAKE_LIMIT && auto.segmenter) {
+    auto.measuredAt = ctx.elev;
+    const box = segmentAt({ x: 0.5, y: 0.5 });
+    const before = auto.tracker.box;
+    const k = box ? box.w / before.w : 0;
+    if (box && k < RESEGMENT_SCALE && k > 1 / RESEGMENT_SCALE && !Object.values(cutSides(box)).some(Boolean)) {
+      auto.tracker.update({ cls: MANUAL, score: 1, box }, ctx);
+      auto.manualUntil = now + TAP_BOX_MS;
+      return;
+    }
+  }
+  if (auto.tracker.box) auto.tracker.settle();
+}
+
+function segmentAt(point) {
+  const { mask, width, height } = auto.segmenter.segment(ui.video, point);
+  return boxFromMask(mask, width, height);
+}
+
+/** 使用者在畫面上點一下：先看有沒有認得的物體，沒有就用分割模型抓出外框 */
+async function pickAt(clientX, clientY) {
+  if (!state.scene.auto || !state.stream || auto.analysing || !ui.video.videoWidth) return;
+  const r = ui.frame.getBoundingClientRect();
+  let x = (clientX - r.left) / r.width;
+  const y = (clientY - r.top) / r.height;
+  if (x < 0 || x > 1 || y < 0 || y > 1) return;
+  if (state.facing === 'user') x = 1 - x; // 前鏡頭預覽是鏡像
+
+  const hit = auto.manual ? null : detectionAt(auto.dets, { x, y });
+  restartSubject();
+  const now = performance.now();
+  if (hit) {
+    auto.tracker.update(hit, sensorContext(now));
+    syncSubject();
+    updateFrameAdvice(now);
+    renderModel();
+    return;
+  }
+
+  const { epoch } = auto;
+  auto.analysing = true;
+  renderModel();
+  let box = null;
+  try {
+    auto.segmenter = await loadSegmenter();
+    await nextPaint(); // 分割會佔用畫面約零點幾秒，先讓「分析中」顯示出來
+    if (epoch !== auto.epoch || !state.stream) return;
+    box = segmentAt({ x, y });
+  } catch (err) {
+    console.warn('點選分析失敗', err);
+  } finally {
+    if (epoch === auto.epoch) auto.analysing = false;
+  }
+  if (box) {
+    const t = performance.now();
+    const ctx = sensorContext(t);
+    auto.manual = true;
+    auto.manualUntil = t + TAP_BOX_MS;
+    auto.measuredAt = ctx.elev;
+    auto.tracker.update({ cls: MANUAL, score: 1, box }, ctx);
+    syncSubject();
+    updateFrameAdvice(t);
+  } else {
+    notify('這裡抓不到主體，請點在主體的中央。', 4000);
+  }
+  renderModel();
+}
+
+const nextPaint = () => new Promise((r) => { requestAnimationFrame(() => setTimeout(r, 0)); });
+
+/** 大小與位置的建議，並畫出主體外框 */
+function updateFrameAdvice(now) {
+  const { box, lost, rec } = auto.tracker;
+  const visible = box && !lost && (!auto.manual || now < auto.manualUntil);
+  if (!visible) {
+    det.advice = [];
+    det.stable.update([]);
+    drawSubject(null);
+    return;
+  }
+  const list = frameAdvice(box, {
+    angleOk: state.wasOk === true,
+    steep: Boolean(rec) && rec.max <= -60,
+    mirrored: state.facing === 'user',
+  });
+  if (auto.manual) {
+    det.advice = list;
+  } else {
+    const active = det.stable.update(list.map((a) => a.id));
+    det.advice = list.filter((a) => active.has(a.id));
+  }
+  drawSubject(box, classInfo(auto.tracker.cls).name, det.advice.length === 0);
+}
+
+/** 教練卡片上「主體」那一行的文字 */
+function subjectLine() {
+  const { box, lost, rec, cls, needLower } = auto.tracker;
+  if (auto.analysing) return { text: '正在分析你點的東西…' };
+  if (!det.engines.objects) return { text: '物體辨識載入中…' };
+  if (!box) return { text: '還沒認出主體：放到畫面中央，或直接點它' };
+
+  const { name } = classInfo(cls);
+  if (det.advice.length) {
+    const n = det.advice.length;
+    const i = det.index % n;
+    return { text: `${name}：${det.advice[i].text}${n > 1 ? `（${i + 1}/${n}）` : ''}`, tone: 'warn' };
+  }
+  if (!rec) {
+    if (!sensorLive()) return { text: `${name}：沒有手機傾斜資料，無法推算角度`, tone: 'warn' };
+    if (needLower) return { text: `${name}：從這麼高看不出高矮，先把手機放低到斜 45° 左右`, tone: 'warn' };
+    return { text: `${name}：先讓它完整入鏡、手機拿正，才量得到大小` };
+  }
+  if (lost) return { text: `${name}：暫時看不到，先照建議角度移動` };
+  if (auto.manual && performance.now() >= auto.manualUntil) return { text: `${name}：建議${rec.name}。換主體就再點一次`, tone: 'good' };
+  if (state.wasOk) return { text: `${name}：大小和位置剛好`, tone: 'good' };
+  return { text: `${name}：建議${rec.name}`, tone: 'good' };
+}
+
+/** 教練卡片上「模特兒」那一行的文字 */
+function portraitLine() {
+  if (!det.engines.portrait) return { text: '人物偵測載入中…' };
+  if (det.advice.length) {
+    const n = det.advice.length;
+    const i = det.index % n;
+    return { text: det.advice[i].text + (n > 1 ? `（${i + 1}/${n}）` : ''), tone: 'warn' };
+  }
+  if (det.pose && det.framing) return { text: HEIGHT_HINT[det.framing], tone: 'good' };
+  if (!det.pose && performance.now() - det.lastPerson > NO_PERSON_AFTER) return { text: '畫面中沒有偵測到人' };
+  return { text: '偵測中…' };
+}
+
+/** 更新教練卡片上的偵測結果那一行 */
 function renderModel() {
-  const show = state.started && Boolean(state.scene.person) && det.on && !det.failed;
+  const mode = detectMode();
+  const show = state.started && mode !== null && !det.failed[mode];
   ui.model.hidden = !show;
   ui.coach.classList.toggle('with-model', show);
   if (!show) {
@@ -507,24 +734,10 @@ function renderModel() {
     return;
   }
 
-  let text = '偵測中…';
-  let tone = '';
-  if (!det.engine) {
-    text = '人物偵測載入中…';
-  } else if (det.advice.length) {
-    const n = det.advice.length;
-    const i = det.index % n;
-    text = det.advice[i].text + (n > 1 ? `（${i + 1}/${n}）` : '');
-    tone = 'warn';
-  } else if (det.pose && det.framing) {
-    text = HEIGHT_HINT[det.framing];
-    tone = 'good';
-  } else if (!det.pose && performance.now() - det.lastPerson > NO_PERSON_AFTER) {
-    text = '畫面中沒有偵測到人';
-  }
-
+  const { text, tone = '' } = mode === 'objects' ? subjectLine() : portraitLine();
   if (text === det.shown) return;
   det.shown = text;
+  ui.modelTag.textContent = mode === 'objects' ? '主體' : '模特兒';
   ui.modelText.textContent = text;
   ui.modelTag.className = tone ? `tag ${tone}` : 'tag';
 
@@ -536,6 +749,55 @@ function renderModel() {
   } else if (!top) {
     det.spoken = '';
   }
+}
+
+/** 在取景畫面上框出主體，讓拍攝者知道有沒有抓對 */
+function drawSubject(box, name = '', good = false) {
+  const c = ui.skeleton;
+  const ctx = c.getContext('2d');
+  ctx.clearRect(0, 0, c.width, c.height);
+  if (!box) return;
+  const unit = Math.max(c.width, c.height) / 400;
+  const x = box.x * c.width;
+  const y = box.y * c.height;
+  const w = box.w * c.width;
+  const h = box.h * c.height;
+  const arm = Math.min(w, h) * 0.22;
+  const colour = good ? '#62e38f' : '#ffc53d';
+
+  ctx.lineWidth = 2 * unit;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  ctx.strokeStyle = colour;
+  ctx.beginPath();
+  for (const [px, py, sx, sy] of [[x, y, 1, 1], [x + w, y, -1, 1], [x + w, y + h, -1, -1], [x, y + h, 1, -1]]) {
+    ctx.moveTo(px + sx * arm, py);
+    ctx.lineTo(px, py);
+    ctx.lineTo(px, py + sy * arm);
+  }
+  ctx.stroke();
+
+  // 名稱標籤：畫布在前鏡頭時整個鏡像，文字要先翻回來
+  const size = 11 * unit;
+  ctx.font = `600 ${size}px system-ui, sans-serif`;
+  const tw = ctx.measureText(name).width + size;
+  const th = size * 1.6;
+  const mirrored = state.facing === 'user';
+  const lx = Math.max(0, Math.min(c.width - tw, mirrored ? x + w - tw : x));
+  const ly = y - th - 3 * unit >= 0 ? y - th - 3 * unit : y + 3 * unit;
+  ctx.save();
+  if (mirrored) {
+    ctx.translate(lx + tw, ly);
+    ctx.scale(-1, 1);
+  } else {
+    ctx.translate(lx, ly);
+  }
+  ctx.fillStyle = colour;
+  ctx.fillRect(0, 0, tw, th);
+  ctx.fillStyle = '#17130a';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(name, size / 2, th / 2);
+  ctx.restore();
 }
 
 const BONES = [
@@ -739,7 +1001,8 @@ function openReview(blob, w, h) {
   // iPhone 的「下載」會存到「檔案」而不是相簿，提醒可以長按照片直接存
   const iosTip = isIOS && !native ? '・長按照片可「儲存到照片」' : '';
   const tone = state.filter.ops.length ? `・${state.filter.name}濾鏡` : '';
-  ui.reviewMeta.textContent = `${state.scene.name}／${state.preset.name}${angle}${tone}・${w} × ${h}${iosTip}`;
+  const subject = state.scene.auto && auto.tracker.cls ? `（${classInfo(auto.tracker.cls).name}）` : '';
+  ui.reviewMeta.textContent = `${state.scene.name}${subject}／${state.preset.name}${angle}${tone}・${w} × ${h}${iosTip}`;
   ui.btnShare.hidden = !(navigator.canShare && navigator.canShare({ files: [file] }));
   ui.btnSave.disabled = false;
   ui.btnSave.textContent = native ? '存到相簿' : '下載照片';
@@ -808,8 +1071,9 @@ function tipCategories() {
 }
 
 function sceneTips() {
+  const presets = state.scene.auto ? [state.preset] : state.scene.presets;
   return [
-    ...state.scene.presets.map((p) => [`${p.name}（${describeRange(p)}）`, `${p.pose}${p.why}`]),
+    ...presets.filter((p) => !p.pending).map((p) => [`${p.name}（${describeRange(p)}）`, `${p.pose}${p.why}`]),
     ...state.scene.tips.map((t) => ['', t]),
   ];
 }
@@ -959,6 +1223,7 @@ function bind() {
       syncDetection();
     }
   });
+  ui.video.addEventListener('click', (e) => pickAt(e.clientX, e.clientY));
   ui.model.addEventListener('click', () => { det.index += 1; renderModel(); });
 }
 

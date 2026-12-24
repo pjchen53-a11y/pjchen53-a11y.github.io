@@ -73,6 +73,7 @@ export function coach(elev, roll, preset) {
     roll: rollFix,
     steep,
     overhead: preset.max <= -75,
+    orbit: Boolean(preset.orbit),
     ok: pitch === 0 && rollFix === 0,
   };
 }
@@ -86,6 +87,8 @@ export function message(c) {
   if (c.pitch) {
     const n = whole(c.pitch);
     if (c.overhead) parts.push(`手機再放平 ${n}°`);
+    // orbit：角度是針對畫面中的主體算的，手機要跟著移動，只轉手腕主體會跑出畫面
+    else if (c.orbit) parts.push(c.pitch > 0 ? `手機放低，鏡頭抬平 ${n}°` : `手機舉高，往下傾 ${n}°`);
     else parts.push(c.pitch > 0 ? `鏡頭再往上抬 ${n}°` : `鏡頭再往下壓 ${n}°`);
   }
   if (c.roll) {
