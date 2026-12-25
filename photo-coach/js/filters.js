@@ -8,15 +8,15 @@
 // 各濾鏡的參數是介面設計上的選擇，可直接修改數字。
 
 export const FILTERS = [
-  { id: 'none', name: '原色', ops: [] },
-  { id: 'vivid', name: '鮮豔', ops: [['saturate', 1.4], ['contrast', 1.05]] },
-  { id: 'soft', name: '柔和', ops: [['saturate', 0.8], ['contrast', 0.9], ['brightness', 1.06]] },
-  { id: 'warm', name: '暖調', ops: [['sepia', 0.3], ['saturate', 1.3]] },
-  { id: 'vintage', name: '復古', ops: [['sepia', 0.5], ['contrast', 0.9], ['brightness', 1.05]] },
-  { id: 'punch', name: '高對比', ops: [['contrast', 1.3], ['saturate', 1.1]] },
-  { id: 'mono', name: '黑白', ops: [['grayscale', 1]] },
-  { id: 'noir', name: '黑白高對比', ops: [['grayscale', 1], ['contrast', 1.35], ['brightness', 1.05]] },
-  { id: 'sepia', name: '棕褐', ops: [['sepia', 0.85]] },
+  { id: 'none', name: '原色', note: '不套用濾鏡', ops: [] },
+  { id: 'vivid', name: '鮮豔', note: '顏色更鮮明', ops: [['saturate', 1.4], ['contrast', 1.05]] },
+  { id: 'soft', name: '柔和', note: '淡雅、低對比', ops: [['saturate', 0.8], ['contrast', 0.9], ['brightness', 1.06]] },
+  { id: 'warm', name: '暖調', note: '偏黃的溫暖色調', ops: [['sepia', 0.3], ['saturate', 1.3]] },
+  { id: 'vintage', name: '復古', note: '褪色的老照片感', ops: [['sepia', 0.5], ['contrast', 0.9], ['brightness', 1.05]] },
+  { id: 'punch', name: '高對比', note: '明暗更強烈', ops: [['contrast', 1.3], ['saturate', 1.1]] },
+  { id: 'mono', name: '黑白', note: '去掉顏色', ops: [['grayscale', 1]] },
+  { id: 'noir', name: '黑白高對比', note: '強烈的黑白光影', ops: [['grayscale', 1], ['contrast', 1.35], ['brightness', 1.05]] },
+  { id: 'sepia', name: '棕褐', note: '棕色的懷舊色調', ops: [['sepia', 0.85]] },
 ];
 
 export const findFilter = (id) => FILTERS.find((f) => f.id === id) || FILTERS[0];

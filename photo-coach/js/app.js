@@ -35,6 +35,8 @@ const BURST = 5;               // 人像連拍張數，自動挑最好的一張
 const BURST_GAP = 160;         // 連拍每張至少間隔（毫秒）
 const PERSON_RUNS = 3;         // 自動場景連續幾次以人為主體，就切到人像
 const PERSON_GONE = 8000;      // 由自動切過來的人像，多久沒看到人就切回自動（毫秒）
+const TOAST_MS = 1700;         // 操作回饋顯示多久（毫秒）
+const GLOW_MS = 2600;          // 點選後，主體亮起多久（毫秒）
 const TAP_BOX_MS = 5000;       // 點選的主體外框與大小位置建議顯示多久（毫秒）
 const RESEGMENT_AT = 12;       // 點選主體後，手機角度每改變這麼多度就重新量一次外框
 const RESEGMENT_SCALE = 2.5;   // 重新量到的外框寬度與前次相差超過這個倍數就不採用
@@ -65,6 +67,7 @@ const ui = {
   tips: $('tipsPanel'), tipCats: $('tipCats'), tipList: $('tipList'), tipSearch: $('tipSearch'),
   review: $('review'), reviewImg: $('reviewImg'), reviewMeta: $('reviewMeta'),
   btnShare: $('btnShare'), btnSave: $('btnSave'),
+  toast: $('toast'), toastTitle: $('toastTitle'), toastText: $('toastText'), ring: $('tapRing'), thumb: $('subjectThumb'),
   filters: $('filters'), btnFilter: $('btnFilter'), filterName: $('filterName'),
   skinView: $('skinView'), pip: $('posePip'), pipFigure: $('pipFigure'), pipScore: $('pipScore'),
   poses: $('posePanel'), poseList: $('poseList'), poseCats: $('poseCats'), poseGrid: $('poseGrid'), poseDetail: $('poseDetail'),
@@ -107,6 +110,31 @@ const state = {
   pose: null,          // 選用中的姿勢範例
 };
 
+// ── 操作回饋 ─────────────────────────────────
+let toastTimer = 0;
+
+/** 在畫面中央短暫說明剛才按了什麼、會有什麼效果 */
+function toast(title, text = '') {
+  ui.toastTitle.textContent = title;
+  ui.toastText.textContent = text;
+  ui.toast.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { ui.toast.hidden = true; }, TOAST_MS);
+}
+
+/** 標示手指點到的位置；mode：busy 分析中、hit 選到了、miss 沒抓到 */
+function showRing(mode, clientX, clientY) {
+  if (clientX != null) {
+    const r = ui.stage.getBoundingClientRect();
+    ui.ring.style.left = `${clientX - r.left}px`;
+    ui.ring.style.top = `${clientY - r.top}px`;
+  }
+  ui.ring.hidden = false;
+  ui.ring.className = '';
+  void ui.ring.offsetWidth; // 重新播放動畫
+  ui.ring.className = mode;
+}
+
 // ── 場景、角度、格線 ─────────────────────────
 function chip(label, pressed, onClick) {
   const b = make('button', 'chip', label);
@@ -127,19 +155,29 @@ function pickScene(scene) {
   state.viaAuto = false;
   writePref('scene', scene.id);
   selectScene(scene);
+  toast(scene.name, scene.auto ? '對準或點一下想拍的東西' : `拍法：${scene.presets.map((p) => p.name).join('、')}`);
 }
 
 function renderPresets() {
   if (state.scene.auto) {
     const chips = [chip(state.preset.name, !state.preset.pending, () => {})];
-    if (auto.tracker.box || auto.manual) chips.push(chip('重新判斷', false, restartSubject));
+    if (auto.tracker.box || auto.manual) chips.push(chip('重新判斷', false, () => {
+      restartSubject();
+      toast('重新判斷', '對準或點一下想拍的東西');
+    }));
     ui.presets.replaceChildren(...chips);
     return;
   }
-  const chips = state.scene.presets.map((p) => chip(p.name, p === state.preset, () => selectPreset(p)));
+  const chips = state.scene.presets.map((p) => chip(p.name, p === state.preset, () => {
+    selectPreset(p);
+    toast(p.name, describeRange(p));
+  }));
   if (state.scene.person) {
     chips.push(chip(state.pose ? `姿勢：${state.pose.name}` : '姿勢範例', Boolean(state.pose), () => openPoses(state.pose)));
-    if (state.canZoom) chips.push(chip('2 倍', state.zoom === 2, () => setZoom(state.zoom === 2 ? 1 : 2)));
+    if (state.canZoom) chips.push(chip('2 倍', state.zoom === 2, async () => {
+      await setZoom(state.zoom === 2 ? 1 : 2);
+      if (state.canZoom) toast(`${state.zoom} 倍`, state.zoom === 2 ? '退後一點拍，臉比較不變形' : '恢復一般倍率');
+    }));
     const toggle = chip(det.on ? '人物偵測 開' : '人物偵測 關', det.on, toggleDetection);
     toggle.classList.add('toggle');
     chips.push(toggle);
@@ -201,8 +239,10 @@ function drawGrid() {
 
 function nextGrid() {
   const i = GRIDS.findIndex((g) => g.id === state.grid);
-  state.grid = GRIDS[(i + 1) % GRIDS.length].id;
+  const next = GRIDS[(i + 1) % GRIDS.length];
+  state.grid = next.id;
   drawGrid();
+  toast(`格線：${next.name}`, next.note);
 }
 
 // ── 濾鏡 ─────────────────────────────────────
@@ -212,7 +252,10 @@ const ALL_FILTERS = [FILTERS[0], ...SKIN_FILTERS.map((f) => ({ ...f, ops: [] }))
 const filterOn = (f) => f.ops.length > 0 || Boolean(f.skin);
 
 function renderFilters() {
-  ui.filters.replaceChildren(...ALL_FILTERS.map((f) => chip(f.name, f === state.filter, () => setFilter(f))));
+  ui.filters.replaceChildren(...ALL_FILTERS.map((f) => chip(f.name, f === state.filter, () => {
+    setFilter(f);
+    if (state.filter === f) toast(f.name, f.note);
+  })));
 }
 
 function setFilter(filter) {
@@ -553,6 +596,7 @@ function toggleDetection() {
   det.on = !det.on;
   det.failed.portrait = false;
   writePref('detect', det.on ? 'on' : 'off');
+  toast(det.on ? '人物偵測開啟' : '人物偵測關閉', det.on ? '會看對方的取景、姿勢和光線' : '不再給人像建議，也不連拍選片');
   renderPresets();
   syncDetection();
 }
@@ -605,6 +649,8 @@ async function runDetection() {
     if (!det.engines[kind]) {
       try {
         det.engines[kind] = await loadEngine(kind);
+        // 先把點選用的模型載好，第一次點畫面就不用等
+        if (kind === 'objects') setTimeout(() => loadSegmenter().catch(() => {}), 1500);
       } catch (err) {
         console.warn(`${DETECT_NAME[kind]}載入失敗`, err);
         disableDetection(kind, '無法啟動');
@@ -809,6 +855,7 @@ function bindPoses() {
     const p = shownPose();
     usePose(p === state.pose ? null : p);
     ui.poses.hidden = true;
+    toast(state.pose ? `姿勢：${p.name}` : '不用姿勢範例', state.pose ? '照左上小圖擺，會顯示像幾成' : '');
   });
   ui.pip.addEventListener('click', () => openPoses(state.pose));
 }
@@ -841,6 +888,10 @@ const auto = {
   manualUntil: 0,
   measuredAt: null,    // 點選主體最近一次量外框時的手機仰角
   analysing: false,
+  tapped: false,       // 主體是使用者點選的
+  glow: null,          // 點選分割得到的輪廓圖
+  glowUntil: 0,
+  thumbOf: '',         // 縮圖目前對應的主體
   epoch: 0,            // 每次換主體加一，讓進行中的點選分析知道自己已過期
 };
 
@@ -853,6 +904,9 @@ function resetSubject() {
   auto.measuredAt = null;
   auto.analysing = false;
   auto.personRuns = 0;
+  auto.tapped = false;
+  auto.glow = null;
+  auto.glowUntil = 0;
   auto.epoch += 1;
 }
 
@@ -932,24 +986,72 @@ function followManual(now) {
   if (auto.tracker.box) auto.tracker.settle();
 }
 
-function segmentAt(point) {
+function segmentAt(point, glow = false) {
   const { mask, width, height } = auto.segmenter.segment(ui.video, point);
-  return boxFromMask(mask, width, height);
+  const box = boxFromMask(mask, width, height);
+  if (glow && box) auto.glow = glowFrom(mask, width, height);
+  return box;
+}
+
+/** 把分割遮罩畫成半透明的亮色塊，邊緣加亮，讓人一眼看出選到什麼 */
+function glowFrom(mask, width, height) {
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext('2d');
+  const img = ctx.createImageData(width, height);
+  const on = (x, y) => x >= 0 && y >= 0 && x < width && y < height && mask[y * width + x] > 0.5;
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      if (!on(x, y)) continue;
+      const edge = !on(x - 3, y) || !on(x + 3, y) || !on(x, y - 3) || !on(x, y + 3);
+      img.data.set([255, 197, 61, edge ? 255 : 105], (y * width + x) * 4);
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+  return canvas;
+}
+
+/** 卡片上的主體縮圖：換主體時從畫面裁一張，之後一直看得到選的是什麼 */
+function updateThumb() {
+  const { box, cls, lost } = auto.tracker;
+  const show = Boolean(state.scene.auto) && Boolean(box);
+  ui.thumb.hidden = !show;
+  if (!show) { auto.thumbOf = ''; return; }
+  const key = `${auto.epoch}:${classInfo(cls).name}`;
+  if (key === auto.thumbOf || lost || !ui.video.videoWidth) return;
+  auto.thumbOf = key;
+  const { videoWidth: vw, videoHeight: vh } = ui.video;
+  const side = Math.min(Math.max(box.w * vw, box.h * vh) * 1.12, vw, vh);
+  const x = Math.max(0, Math.min(vw - side, (box.x + box.w / 2) * vw - side / 2));
+  const y = Math.max(0, Math.min(vh - side, (box.y + box.h / 2) * vh - side / 2));
+  const c = ui.thumb.getContext('2d');
+  c.setTransform(state.facing === 'user' ? -1 : 1, 0, 0, 1, state.facing === 'user' ? ui.thumb.width : 0, 0);
+  c.drawImage(ui.video, x, y, side, side, 0, 0, ui.thumb.width, ui.thumb.height);
 }
 
 /** 使用者在畫面上點一下：先看有沒有認得的物體，沒有就用分割模型抓出外框 */
 async function pickAt(clientX, clientY) {
-  if (!state.scene.auto || !state.stream || auto.analysing || !ui.video.videoWidth) return;
+  if (!state.stream || !ui.video.videoWidth || state.busy) return;
   const r = ui.frame.getBoundingClientRect();
   let x = (clientX - r.left) / r.width;
   const y = (clientY - r.top) / r.height;
   if (x < 0 || x > 1 || y < 0 || y > 1) return;
   if (state.facing === 'user') x = 1 - x; // 前鏡頭預覽是鏡像
+  if (!state.scene.auto) {
+    showRing('hit', clientX, clientY);
+    toast(state.scene.person ? '人像會自動看人，不用點' : '這個場景不用點畫面', '要點選主體，請切到「自動」');
+    return;
+  }
+  if (auto.analysing) return;
 
   const hit = auto.manual ? null : detectionAt(auto.dets, { x, y });
+  showRing(hit ? 'hit' : 'busy', clientX, clientY);
   restartSubject();
+  auto.tapped = true;
   const now = performance.now();
   if (hit) {
+    auto.glowUntil = now + GLOW_MS;
     auto.tracker.update(hit, sensorContext(now));
     syncSubject();
     updateFrameAdvice(now);
@@ -965,7 +1067,7 @@ async function pickAt(clientX, clientY) {
     auto.segmenter = await loadSegmenter();
     await nextPaint(); // 分割會佔用畫面約零點幾秒，先讓「分析中」顯示出來
     if (epoch !== auto.epoch || !state.stream) return;
-    box = segmentAt({ x, y });
+    box = segmentAt({ x, y }, true);
   } catch (err) {
     console.warn('點選分析失敗', err);
   } finally {
@@ -976,12 +1078,16 @@ async function pickAt(clientX, clientY) {
     const ctx = sensorContext(t);
     auto.manual = true;
     auto.manualUntil = t + TAP_BOX_MS;
+    auto.glowUntil = t + GLOW_MS;
     auto.measuredAt = ctx.elev;
+    showRing('hit');
     auto.tracker.update({ cls: MANUAL, score: 1, box }, ctx);
     syncSubject();
     updateFrameAdvice(t);
-  } else {
-    notify('這裡抓不到主體，請點在主體的中央。', 4000);
+  } else if (epoch === auto.epoch) {
+    auto.tapped = false;
+    showRing('miss');
+    toast('這裡抓不到東西', '請點在主體的中央');
   }
   renderModel();
 }
@@ -1009,7 +1115,10 @@ function updateFrameAdvice(now) {
     const active = det.stable.update(list.map((a) => a.id));
     det.advice = list.filter((a) => active.has(a.id));
   }
-  drawSubject(box, classInfo(auto.tracker.cls).name, det.advice.length === 0);
+  const fresh = now < auto.glowUntil; // 剛點選：先讓人看清楚選到什麼
+  const { name } = classInfo(auto.tracker.cls);
+  const label = !auto.tapped ? name : auto.manual ? '已選這個' : `已選：${name}`;
+  drawSubject(box, label, det.advice.length === 0, fresh ? auto.glow || 'fill' : null);
 }
 
 /** 教練卡片上「主體」那一行的文字 */
@@ -1031,7 +1140,7 @@ function subjectLine() {
     return { text: `${name}：先讓它完整入鏡、手機拿正，才量得到大小` };
   }
   if (lost) return { text: `${name}：暫時看不到，先照建議角度移動` };
-  if (auto.manual && performance.now() >= auto.manualUntil) return { text: `${name}：建議${rec.name}。換主體就再點一次`, tone: 'good' };
+  if (auto.manual && performance.now() >= auto.manualUntil) return { text: `${name}：建議${rec.name}。要換就點別的東西`, tone: 'good' };
   if (state.wasOk) return { text: `${name}：大小和位置剛好`, tone: 'good' };
   return { text: `${name}：建議${rec.name}`, tone: 'good' };
 }
@@ -1060,6 +1169,7 @@ function renderModel() {
     return;
   }
 
+  updateThumb();
   const { text, tone = '' } = mode === 'objects' ? subjectLine() : portraitLine();
   if (text === det.shown) return;
   det.shown = text;
@@ -1078,7 +1188,7 @@ function renderModel() {
 }
 
 /** 在取景畫面上框出主體，讓拍攝者知道有沒有抓對 */
-function drawSubject(box, name = '', good = false) {
+function drawSubject(box, name = '', good = false, glow = null) {
   const c = ui.skeleton;
   const ctx = c.getContext('2d');
   ctx.clearRect(0, 0, c.width, c.height);
@@ -1089,7 +1199,14 @@ function drawSubject(box, name = '', good = false) {
   const w = box.w * c.width;
   const h = box.h * c.height;
   const arm = Math.min(w, h) * 0.22;
-  const colour = good ? '#62e38f' : '#ffc53d';
+  const colour = good && !glow ? '#62e38f' : '#ffc53d';
+
+  if (glow === 'fill') {
+    ctx.fillStyle = 'rgba(255, 197, 61, 0.35)';
+    ctx.fillRect(x, y, w, h);
+  } else if (glow) {
+    ctx.drawImage(glow, 0, 0, c.width, c.height);
+  }
 
   ctx.lineWidth = 2 * unit;
   ctx.lineCap = 'round';
@@ -1241,10 +1358,16 @@ function layoutFrame() {
   const s = Math.min(W / vw, H / vh);
   const w = vw * s;
   const h = vh * s;
-  Object.assign(ui.frame.style, {
-    left: `${(W - w) / 2}px`, top: `${(H - h) / 2}px`, width: `${w}px`, height: `${h}px`,
-    right: 'auto', bottom: 'auto',
-  });
+  // 上方有空位時把影像往上靠，少被下方的卡片擋住
+  const edge = ui.stage.getBoundingClientRect().top;
+  const bar = ui.presets.getBoundingClientRect().bottom - edge + 8;
+  const room = ui.coach.getBoundingClientRect().top - edge - bar; // 上方選單與下方卡片之間的高度
+  const top = H > W ? Math.min((H - h) / 2, bar + Math.max(0, (room - h) / 2)) : (H - h) / 2;
+  const rect = {
+    left: `${(W - w) / 2}px`, top: `${top}px`, width: `${w}px`, height: `${h}px`, right: 'auto', bottom: 'auto',
+  };
+  Object.assign(ui.frame.style, rect);
+  Object.assign(ui.video.style, rect);
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
   ui.skeleton.width = Math.round(w * dpr);
   ui.skeleton.height = Math.round(h * dpr);
@@ -1593,6 +1716,7 @@ async function start() {
 
 function bind() {
   bindPoses();
+  document.addEventListener('touchstart', () => {}, { passive: true }); // iOS 要有這個監聽，按下的樣式才會生效
   $('start').addEventListener('click', start);
   $('browseTips').addEventListener('click', openTips);
   $('openTips').addEventListener('click', openTips);
@@ -1606,11 +1730,13 @@ function bind() {
     state.timer = TIMERS[(TIMERS.indexOf(state.timer) + 1) % TIMERS.length];
     ui.timerName.textContent = state.timer ? `定時 ${state.timer} 秒` : '定時 關';
     $('btnTimer').classList.toggle('on', state.timer > 0);
+    toast(state.timer ? `定時 ${state.timer} 秒` : '定時關閉', state.timer ? `按快門後 ${state.timer} 秒才拍` : '按快門立刻拍');
   });
   ui.btnVoice.addEventListener('click', () => {
     state.voice = !state.voice;
     ui.btnVoice.setAttribute('aria-pressed', String(state.voice));
     ui.voiceName.textContent = state.voice ? '語音 開' : '語音 關';
+    toast(state.voice ? '語音開啟' : '語音關閉', state.voice ? '會唸出角度和建議' : '');
     if (state.voice) {
       state.wasOk = null;
       speak('語音引導已開啟');
@@ -1621,6 +1747,7 @@ function bind() {
   $('btnFlip').addEventListener('click', () => {
     state.autoFront = false;
     setFacing(state.facing === 'user' ? 'environment' : 'user');
+    toast(state.facing === 'user' ? '前鏡頭' : '後鏡頭');
   });
   ui.shutter.addEventListener('click', shoot);
 

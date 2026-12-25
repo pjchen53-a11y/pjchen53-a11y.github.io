@@ -5,11 +5,11 @@
 // 介面設計參數，不是實驗量測值；想調整容許範圍直接改這裡的數字即可。
 
 export const GRIDS = [
-  { id: 'thirds', name: '三分法' },
-  { id: 'phi', name: '黃金比例' },
-  { id: 'diagonal', name: '對角線' },
-  { id: 'cross', name: '中心線' },
-  { id: 'off', name: '關閉' },
+  { id: 'thirds', name: '三分法', note: '主體放在交叉點附近' },
+  { id: 'phi', name: '黃金比例', note: '主體放在分割線上' },
+  { id: 'diagonal', name: '對角線', note: '讓線條沿對角延伸' },
+  { id: 'cross', name: '中心線', note: '對稱、置中時使用' },
+  { id: 'off', name: '關閉', note: '不顯示格線' },
 ];
 
 export const SCENES = [

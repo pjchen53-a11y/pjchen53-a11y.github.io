@@ -11,11 +11,11 @@
  *  even：把不均勻的膚色往平均膚色拉近的比例；lift：中間調提亮的幅度（負值變深）
  *  cb、cr：色度偏移（cr 正 = 偏紅，cb 負 = 偏黃）；smooth：柔化細紋的比例 */
 export const SKIN_FILTERS = [
-  { id: 'skin-natural', name: '自然膚色', skin: { even: 0.45, lift: 0.04, cb: 0, cr: 0, smooth: 0 } },
-  { id: 'skin-bright', name: '透亮', skin: { even: 0.35, lift: 0.12, cb: 0.004, cr: -0.004, smooth: 0.2 } },
-  { id: 'skin-rosy', name: '紅潤', skin: { even: 0.35, lift: 0.06, cb: 0.003, cr: 0.018, smooth: 0.15 } },
-  { id: 'skin-soft', name: '柔膚', skin: { even: 0.4, lift: 0.05, cb: 0, cr: 0, smooth: 0.6 } },
-  { id: 'skin-tan', name: '小麥色', skin: { even: 0.3, lift: -0.07, cb: -0.016, cr: 0.01, smooth: 0.1 } },
+  { id: 'skin-natural', name: '自然膚色', note: '膚色更均勻，看起來最自然', skin: { even: 0.45, lift: 0.04, cb: 0, cr: 0, smooth: 0 } },
+  { id: 'skin-bright', name: '透亮', note: '只提亮皮膚', skin: { even: 0.35, lift: 0.12, cb: 0.004, cr: -0.004, smooth: 0.2 } },
+  { id: 'skin-rosy', name: '紅潤', note: '皮膚帶一點血色', skin: { even: 0.35, lift: 0.06, cb: 0.003, cr: 0.018, smooth: 0.15 } },
+  { id: 'skin-soft', name: '柔膚', note: '柔化細紋，保留五官', skin: { even: 0.4, lift: 0.05, cb: 0, cr: 0, smooth: 0.6 } },
+  { id: 'skin-tan', name: '小麥色', note: '健康的小麥膚色', skin: { even: 0.3, lift: -0.07, cb: -0.016, cr: 0.01, smooth: 0.1 } },
 ];
 
 /** 預設膚色中心：Cb 77–127、Cr 133–173 的中點（Chai & Ngan, 1999），換成以 0 為中性的 0–1 刻度 */

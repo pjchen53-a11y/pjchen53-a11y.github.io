@@ -69,7 +69,8 @@
     <div id="coach">
       <p id="coachMain" role="status" aria-live="polite">選好場景，把手機對準主體</p>
       <button type="button" id="coachModel" hidden aria-label="下一則建議">
-        <span class="tag" id="modelTag">模特兒</span><span id="modelText"></span>
+        <canvas id="subjectThumb" width="112" height="112" hidden></canvas>
+        <span><span class="tag" id="modelTag">模特兒</span><span id="modelText"></span></span>
       </button>
       <button type="button" id="coachSub" aria-label="下一則提示">
         <span class="tag" id="subTag">姿勢</span><span id="subText"></span>
@@ -97,6 +98,9 @@
       </button>
     </nav>
   </section>
+
+  <span id="tapRing" aria-hidden="true" hidden></span>
+  <p id="toast" role="status" hidden><b id="toastTitle"></b><span id="toastText"></span></p>
 
   <div id="countdown" hidden aria-live="assertive"></div>
   <div id="flash" aria-hidden="true"></div>
