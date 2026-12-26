@@ -1,4 +1,5 @@
-/* 版面：全螢幕取景器，上方選場景與角度，右側角度尺，下方教練指示與快門。 */
+/* 版面：影像有自己的區域（#view），上方選場景與角度、下方教練指示與快門都在影像外面，
+   看到的範圍就是拍到的範圍。影像上只疊格線、水平線、角度尺等細的輔助標示。 */
 :root {
   --bg: #0c0e10;
   --panel: rgba(12, 14, 16, .72);
@@ -34,7 +35,7 @@ body {
 }
 button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; touch-action: manipulation; }
 /* 按下去的當下就要看得出按到哪一個 */
-:is(.chip, .ctl, .link, .close, .primary, .secondary, .pose-card, #posePip, #btnFilter, #coachModel, #coachSub):active {
+:is(.chip, .ctl, .close, .primary, .secondary, .pose-card, #posePip, #coachModel, #coachSub):active {
   box-shadow: 0 0 0 3px var(--guide); border-radius: 12px; background-color: rgba(255, 197, 61, .28);
 }
 button:focus-visible, input:focus-visible { outline: 2px solid var(--guide); outline-offset: 2px; }
@@ -42,12 +43,15 @@ h1, h2, p, ol { margin: 0; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 
 /* ── 取景畫面 ─────────────────────────────── */
-#stage { position: fixed; inset: 0; overflow: hidden; background: #000; }
-#video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
-#video { touch-action: manipulation; }
+#stage {
+  position: fixed; inset: 0; overflow: hidden; background: #000;
+  display: grid; grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr);
+}
+#view { grid-row: 2; min-height: 0; pointer-events: none; }
+#video { position: absolute; object-fit: contain; touch-action: manipulation; } /* 位置由 layoutFrame() 對齊 #view */
 #video.mirror { transform: scaleX(-1); }
 
-#frame { position: absolute; inset: 0; pointer-events: none; }
+#frame { position: absolute; pointer-events: none; }
 #grid { position: absolute; inset: 0; width: 100%; height: 100%; }
 #skeleton { position: absolute; inset: 0; width: 100%; height: 100%; }
 #skeleton.mirror { transform: scaleX(-1); }
@@ -88,8 +92,8 @@ h1, h2, p, ol { margin: 0; }
 
 /* ── 角度尺 ───────────────────────────────── */
 #gauge {
-  position: absolute; top: 50%; right: var(--gutter-r);
-  height: min(42%, 300px); width: 30px;
+  position: absolute; top: 50%; right: 10px;
+  height: min(58%, 300px); width: 30px;
   transform: translateY(-50%);
   pointer-events: none;
 }
@@ -113,10 +117,9 @@ h1, h2, p, ol { margin: 0; }
 
 /* ── 上方：場景與角度 ─────────────────────── */
 .topbar {
-  position: absolute; inset: 0 0 auto 0;
-  padding-top: calc(var(--safe-t) + 8px); padding-bottom: 10px;
+  grid-row: 1; min-width: 0;
+  padding-top: calc(var(--safe-t) + 8px); padding-bottom: 8px;
   display: grid; gap: 8px;
-  background: linear-gradient(rgba(0, 0, 0, .72), rgba(0, 0, 0, .45) 70%, transparent);
 }
 .row {
   display: flex; gap: 8px;
@@ -136,20 +139,9 @@ h1, h2, p, ol { margin: 0; }
 #presets .chip.toggle[aria-pressed="true"] { background: rgba(20, 23, 26, .7); border-color: var(--ok); color: var(--ok); font-weight: 400; }
 #presets .chip:not(.toggle)[aria-pressed="true"] { background: var(--guide); border-color: var(--guide); color: #17130a; }
 
-/* ── 顏色濾鏡 ─────────────────────────────── */
-#btnFilter {
-  position: absolute; left: var(--gutter-l); top: 50%; transform: translateY(-50%);
-  display: grid; justify-items: center; gap: 2px;
-  min-width: 56px; max-width: 76px; padding: 8px 6px; border-radius: 14px;
-  background: var(--panel); border: 1px solid var(--line); color: var(--fg);
-  font-size: 13px; line-height: 1.2;
-  -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px);
-}
-#btnFilter svg { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width: 1.6; }
-#btnFilter.on, #btnFilter[aria-expanded="true"] { color: var(--guide); border-color: var(--guide); }
+/* ── 濾鏡 ─────────────────────────────────── */
 #filters .chip { min-height: 36px; border-radius: 8px; font-size: 15px; }
 #filters .chip[aria-pressed="true"] { background: var(--guide); border-color: var(--guide); color: #17130a; }
-#stage.filters-open #hint { top: calc(var(--safe-t) + 162px); }
 
 #skinView { position: absolute; inset: 0; width: 100%; height: 100%; }
 #skinView.mirror { transform: scaleX(-1); }
@@ -171,14 +163,13 @@ h1, h2, p, ol { margin: 0; }
 .pose-figure .cup { fill: #fff; }
 
 #posePip {
-  position: absolute; left: var(--gutter-l); top: calc(var(--safe-t) + 112px);
-  width: 84px; overflow: hidden; border-radius: 12px; border: 2px solid var(--guide); background: var(--paper);
+  position: absolute; left: 8px; top: 8px; pointer-events: auto;
+  width: 76px; overflow: hidden; border-radius: 12px; border: 2px solid var(--guide); background: var(--paper);
 }
 #pipFigure { display: block; aspect-ratio: 3 / 4; }
 #pipScore { display: block; padding: 3px 2px; background: var(--guide); color: #17130a; font-size: 13px; font-weight: 700; line-height: 1.3; font-variant-numeric: tabular-nums; }
 #posePip.ok { border-color: var(--ok); }
 #posePip.ok #pipScore { background: var(--ok); }
-#stage.filters-open #posePip { top: calc(var(--safe-t) + 158px); }
 
 #posePanel { position: fixed; inset: 0; z-index: 6; background: var(--bg); display: grid; grid-template-rows: auto 1fr; }
 #poseList { overflow-y: auto; -webkit-overflow-scrolling: touch; padding-bottom: calc(var(--safe-b) + 24px); }
@@ -198,10 +189,6 @@ h1, h2, p, ol { margin: 0; }
 .pose-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .pose-actions .primary { flex: 1 1 100%; }
 .pose-actions .secondary { flex: 1 1 120px; min-height: 46px; font-size: 16px; }
-
-/* 上下兩排控制列的透明部分不擋點擊，看得到的畫面就點得到 */
-.topbar, .dock { pointer-events: none; }
-.topbar > *, .dock > * { pointer-events: auto; }
 
 /* ── 操作回饋 ─────────────────────────────── */
 #tapRing {
@@ -226,9 +213,9 @@ h1, h2, p, ol { margin: 0; }
 
 /* ── 畫面提示（曝光、晃動） ───────────────── */
 #hint {
-  position: absolute; left: 50%; top: calc(var(--safe-t) + 116px);
+  position: absolute; left: 50%; bottom: 10px;
   transform: translateX(-50%);
-  max-width: calc(100% - 96px);
+  width: max-content; max-width: calc(100% - 24px);
   padding: 6px 12px; border-radius: 8px;
   background: rgba(0, 0, 0, .7); border: 1px solid var(--warn); color: var(--fg);
   font-size: 15px; line-height: 1.4; text-align: center;
@@ -236,37 +223,40 @@ h1, h2, p, ol { margin: 0; }
 
 /* ── 下方：教練指示與控制列 ───────────────── */
 .dock {
-  position: absolute; inset: auto 0 0 0;
-  padding: 28px var(--gutter-r) calc(var(--safe-b) + 12px) var(--gutter-l);
-  display: grid; gap: 12px;
-  background: linear-gradient(transparent, rgba(0, 0, 0, .6) 26%, rgba(0, 0, 0, .82));
+  grid-row: 3; min-width: 0;
+  padding: 8px var(--gutter-r) calc(var(--safe-b) + 8px) var(--gutter-l);
+  display: grid; gap: 8px;
 }
+/* 高度固定：文字長短改變時，影像大小不會跟著跳動 */
 #coach {
-  display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; align-items: center;
-  padding: 12px 14px; border-radius: 14px;
-  background: var(--panel); border: 1px solid var(--line);
-  -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px);
+  height: 98px; overflow: hidden;
+  display: grid; grid-template-rows: auto minmax(0, 1fr); gap: 2px; align-items: center;
+  padding: 6px 12px; border-radius: 12px;
+  background: var(--solid); border: 1px solid var(--line);
 }
 #coach.ok { border-color: var(--ok); }
-#coachMain { grid-column: 1 / -1; font-size: 22px; font-weight: 700; line-height: 1.3; text-wrap: balance; }
+#coachMain { font-size: 20px; font-weight: 700; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#coachMain.long { font-size: 17px; line-height: 1.53; }
 #coach.ok #coachMain { color: var(--ok); }
-#subjectThumb { flex: none; width: 56px; height: 56px; border-radius: 10px; border: 2px solid var(--guide); }
-#coachModel { grid-column: 1 / -1; display: flex; align-items: center; gap: 10px; min-width: 0; text-align: left; font-size: 17px; line-height: 1.45; color: var(--fg); }
+#subjectThumb { flex: none; width: 50px; height: 50px; border-radius: 8px; border: 2px solid var(--guide); }
+#coachModel { display: flex; align-items: center; gap: 10px; min-width: 0; text-align: left; font-size: 15px; line-height: 1.35; color: var(--fg); }
+#coachModel > span, #coachSub { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
+#coach.with-model #coachSub { display: none; }
 #coachModel .tag.warn { border-color: var(--warn); color: var(--warn); }
 #coachModel .tag.good { border-color: var(--ok); color: var(--ok); }
-#coachSub { min-width: 0; text-align: left; font-size: 15px; line-height: 1.45; color: var(--muted); }
+#coachSub { min-width: 0; text-align: left; font-size: 15px; line-height: 1.35; color: var(--muted); }
 .tag {
-  display: inline-block; margin-right: 8px; padding: 1px 6px; border-radius: 4px;
-  border: 1px solid var(--line); color: var(--fg); font-size: 13px; line-height: 1.5; vertical-align: 1px;
+  display: inline-block; margin-right: 6px; padding: 0 5px; border-radius: 4px;
+  border: 1px solid var(--line); color: var(--fg); font-size: 12px; line-height: 1.4; vertical-align: 1px;
 }
-.link { align-self: start; padding: 6px 10px; border-radius: 8px; border: 1px solid var(--line); font-size: 15px; white-space: nowrap; }
 
-.controls { display: grid; grid-template-columns: 1fr 1fr auto 1fr 1fr; align-items: center; gap: 4px; }
-.ctl { display: grid; justify-items: center; gap: 4px; min-height: 56px; padding: 4px 2px; font-size: 13px; line-height: 1.2; color: var(--fg); }
+.controls { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)) auto repeat(3, minmax(0, 1fr)); align-items: center; gap: 2px; }
+.ctl { display: grid; justify-items: center; gap: 4px; min-width: 0; min-height: 54px; padding: 4px 0; font-size: 12px; line-height: 1.2; color: var(--fg); }
+.ctl span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ctl svg { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
-.ctl[aria-pressed="true"], .ctl.on { color: var(--guide); }
-#shutter { width: 76px; height: 76px; margin: 0 10px; border-radius: 50%; border: 4px solid var(--fg); display: grid; place-items: center; }
-#shutter span { width: 58px; height: 58px; border-radius: 50%; background: var(--fg); transition: transform .12s; }
+.ctl[aria-pressed="true"], .ctl[aria-expanded="true"], .ctl.on { color: var(--guide); }
+#shutter { width: 70px; height: 70px; margin: 0 8px; border-radius: 50%; border: 4px solid var(--fg); display: grid; place-items: center; }
+#shutter span { width: 54px; height: 54px; border-radius: 50%; background: var(--fg); transition: transform .12s; }
 #shutter:active span { transform: scale(.88); }
 #shutter.ready { border-color: var(--ok); }
 #shutter:disabled { opacity: .45; }
@@ -357,37 +347,43 @@ h1, h2, p, ol { margin: 0; }
 .review-actions { display: flex; flex-wrap: wrap; gap: 10px; }
 .review-actions button { flex: 1 1 140px; }
 
-/* ── 橫拿手機 ─────────────────────────────── */
+/* ── 較矮的直式畫面（瀏覽器有網址列時）：選單與提示收窄，把高度留給影像 ── */
+@media (orientation: portrait) and (max-height: 740px) {
+  .topbar { gap: 6px; padding-top: calc(var(--safe-t) + 6px); padding-bottom: 6px; }
+  .chip { min-height: 34px; padding: 0 12px; font-size: 15px; }
+  #presets .chip, #filters .chip { min-height: 32px; font-size: 14px; }
+  .dock { gap: 6px; padding-top: 6px; }
+  #coach { height: 86px; padding: 4px 10px; }
+  #coachMain { font-size: 18px; }
+  #coachMain.long { font-size: 16px; line-height: 1.46; }
+  #coachModel, #coachSub { font-size: 14px; }
+  #subjectThumb { width: 44px; height: 44px; }
+  .ctl { min-height: 48px; }
+  #shutter { width: 60px; height: 60px; }
+  #shutter span { width: 46px; height: 46px; }
+}
+
+/* ── 橫拿手機：左欄選單與提示、中間影像、右欄按鈕 ── */
 @media (orientation: landscape) and (max-height: 520px) {
-  .topbar { grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 0; padding-right: 124px; }
-  .topbar #presets { padding-left: 10px; border-left: 1px solid var(--line); }
-  .topbar #filters { grid-column: 1 / -1; margin-top: 6px; }
-  #stage.filters-open #hint { top: calc(var(--safe-t) + 108px); }
-  .dock {
-    inset: 0 0 0 auto; width: 112px;
-    padding: calc(var(--safe-t) + 8px) var(--gutter-r) calc(var(--safe-b) + 8px) 8px;
-    background: rgba(0, 0, 0, .6); align-content: center;
+  #stage {
+    grid-template: auto minmax(0, 1fr) / 244px minmax(0, 1fr) 112px;
+    padding-left: env(safe-area-inset-left, 0px); padding-right: env(safe-area-inset-right, 0px);
   }
-  .controls { grid-template-columns: 1fr; gap: 2px; justify-items: center; }
-  .ctl { min-height: 44px; }
-  .ctl span { display: none; }
-  #shutter { width: 64px; height: 64px; margin: 4px 0; }
+  .topbar { grid-area: 1 / 1; }
+  .row { padding-left: 12px; padding-right: 12px; }
+  #view { grid-area: 1 / 2 / -1 / 3; }
+  .dock { display: contents; }
+  #coach { grid-area: 2 / 1; align-self: end; height: auto; max-height: calc(100% - 8px); margin: 0 12px calc(var(--safe-b) + 8px); padding: 8px 12px; }
+  #coachMain, #coachMain.long { font-size: 18px; line-height: 1.35; white-space: normal; }
+  #coachModel > span, #coachSub { -webkit-line-clamp: 5; }
+  .controls { grid-area: 1 / 3 / -1 / 4; grid-template-columns: 1fr 1fr; align-content: center; justify-items: center; gap: 6px 0; padding: 0 6px; }
+  .ctl { min-height: 50px; }
+  #shutter { grid-column: 1 / -1; width: 62px; height: 62px; margin: 2px 0; }
   #shutter span { width: 48px; height: 48px; }
-  #coach {
-    position: fixed; left: var(--gutter-l); bottom: calc(var(--safe-b) + 10px);
-    width: min(58vw, 460px); padding: 8px 12px;
-  }
-  #coachMain { font-size: 19px; }
-  #coach.with-model #coachSub { display: none; }
-  #coach.with-model #openTips { grid-column: 1 / -1; justify-self: end; }
-  #coachModel { font-size: 16px; }
-  #gauge { right: 128px; height: 56%; }
-  #posePip { width: 66px; top: calc(var(--safe-t) + 60px); left: calc(var(--gutter-l) + 84px); }
-  #stage.filters-open #posePip { top: calc(var(--safe-t) + 104px); }
+  #posePip { width: 60px; }
   #poseDetail { grid-template: minmax(0, 1fr) auto / minmax(0, 1fr) minmax(0, 1.4fr); }
   #poseFigure { grid-row: 1 / -1; }
   .pose-text { overflow-y: auto; }
-  #hint { top: calc(var(--safe-t) + 62px); }
 }
 
 @media (prefers-reduced-motion: reduce) {

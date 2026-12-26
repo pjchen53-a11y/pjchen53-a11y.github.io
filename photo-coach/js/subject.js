@@ -23,6 +23,8 @@ export const S = {
   minHeightInfo: 0.2,  // 觀測累積的 cos²θ 低於此值時，從這麼高的角度看不出高度
   maxRoll: 12,         // 手機歪斜超過此角度（度）時不採計外框比例
   flatAt: 72,          // θ* 高於此角度（度）視為扁平，建議正上方俯拍
+  foodFlat: 0.12,      // 餐點高度低於寬度的此比例，建議正上方俯拍
+  foodTall: 0.65,      // 高於此比例，建議低角度側拍；介於中間建議斜 45°
   tallRatio: 1.8,      // 高度達深度的這個倍數視為瘦高，建議接近水平
   halfBand: 8,         // 一般建議區間的半寬（度）
   switchAt: 10,        // 新舊建議的中心差超過此角度（度）才考慮更換
@@ -36,7 +38,8 @@ const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 
 // ── 物體種類（EfficientDet-Lite0 的 80 類 COCO 標籤） ──
 // 欄位：[中文名稱, 類型, 典型高寬比（可省略，只在看不出高度時當參考）]
-// 類型 person／animal／vehicle／front／layered／round 有固定的建議角度；shape 由形狀推算角度。
+// 類型 person／animal／vehicle／front／round 有固定的建議角度；shape 由形狀推算角度；
+// food 依高矮分三種拍法。食物的細項（披薩、蛋糕…）常被認錯，所以一律叫「餐點」，不依名稱決定角度。
 // 貓和狗常被模型互相認錯，而建議角度相同，所以都顯示「寵物」。
 const KINDS = {
   person: ['人', 'person'],
@@ -51,19 +54,19 @@ const KINDS = {
   tv: ['螢幕', 'front'], clock: ['時鐘', 'front'], refrigerator: ['冰箱', 'front'],
   oven: ['烤箱', 'front'], microwave: ['微波爐', 'front'], toilet: ['馬桶', 'front'],
   bench: ['長椅', 'front'], chair: ['椅子', 'front'], couch: ['沙發', 'front'],
-  sandwich: ['漢堡或三明治', 'layered'], 'hot dog': ['熱狗', 'layered'], cake: ['蛋糕', 'layered'],
+  sandwich: ['餐點', 'food'], 'hot dog': ['餐點', 'food'], cake: ['餐點', 'food'],
   bottle: ['瓶子', 'shape', 2.5], 'wine glass': ['酒杯', 'shape', 2.2], vase: ['花瓶', 'shape', 1.8],
   umbrella: ['雨傘', 'shape'], 'potted plant': ['盆栽', 'shape', 1.4], cup: ['杯子', 'shape', 1.1],
-  pizza: ['披薩', 'shape', 0.08], book: ['書', 'shape', 0.1], keyboard: ['鍵盤', 'shape', 0.08],
+  pizza: ['餐點', 'food'], book: ['書', 'shape', 0.1], keyboard: ['鍵盤', 'shape', 0.08],
   'cell phone': ['手機', 'shape', 0.08], remote: ['遙控器', 'shape', 0.1], mouse: ['滑鼠', 'shape', 0.4],
   knife: ['刀子', 'shape', 0.05], fork: ['叉子', 'shape', 0.05], spoon: ['湯匙', 'shape', 0.08],
   scissors: ['剪刀', 'shape', 0.05], toothbrush: ['牙刷', 'shape', 0.08], frisbee: ['飛盤', 'shape', 0.1],
   tie: ['領帶', 'shape', 0.05], skis: ['滑雪板', 'shape', 0.05], snowboard: ['滑雪單板', 'shape', 0.05],
   skateboard: ['滑板', 'shape', 0.2], surfboard: ['衝浪板', 'shape', 0.08],
   'baseball bat': ['球棒', 'shape', 0.08], 'tennis racket': ['網球拍', 'shape', 0.05],
-  bowl: ['碗', 'shape', 0.5], banana: ['香蕉', 'shape', 0.3], apple: ['蘋果', 'round'],
-  orange: ['柳橙', 'round'], broccoli: ['花椰菜', 'shape'], carrot: ['紅蘿蔔', 'shape'],
-  donut: ['甜甜圈', 'shape', 0.35], laptop: ['筆記型電腦', 'shape', 0.7], toaster: ['烤吐司機', 'shape'],
+  bowl: ['餐點', 'food'], banana: ['香蕉', 'shape', 0.3], apple: ['蘋果', 'round'],
+  orange: ['柳橙', 'round'], broccoli: ['餐點', 'food'], carrot: ['餐點', 'food'],
+  donut: ['餐點', 'food'], laptop: ['筆記型電腦', 'shape', 0.7], toaster: ['烤吐司機', 'shape'],
   sink: ['水槽', 'shape', 0.3], bed: ['床', 'shape', 0.4], 'dining table': ['桌子', 'shape', 0.6],
   backpack: ['背包', 'shape'], handbag: ['手提包', 'shape'], suitcase: ['行李箱', 'shape'],
   'sports ball': ['球', 'round'], kite: ['風箏', 'shape'], 'baseball glove': ['棒球手套', 'shape'],
@@ -71,13 +74,23 @@ const KINDS = {
 };
 
 /** 常當成背景或擺放面的物體，畫面中有其他東西時不優先當主體 */
-const SURFACES = new Set(['dining table', 'bed', 'couch', 'bench', 'chair', 'sink']);
+const SURFACES = new Set(['bed', 'couch', 'bench', 'chair', 'sink', 'fork', 'knife', 'spoon']);
 
 export const KNOWN_CLASSES = Object.keys(KINDS);
 export const MANUAL = 'manual'; // 使用者點選、偵測模型不認得的主體
+export const TABLETOP = 'tabletop'; // 同上，但看得出是在餐桌上
+const FOOD = 'food';
+const TABLE = 'dining table';
+
+/** 畫面看起來是不是餐桌：認出桌子、食物或餐具 */
+export function looksLikeTable(dets) {
+  return dets.some((d) => d.cls === TABLE || classInfo(d.cls).kind === 'food' || /^(fork|knife|spoon|cup|wine glass)$/.test(d.cls));
+}
 
 /** 物體種類 → { name, kind, ratio } */
 export function classInfo(cls) {
+  if (cls === FOOD) return { name: '餐點', kind: 'food', ratio: null };
+  if (cls === TABLETOP) return { name: '你點的主體', kind: 'food', ratio: null };
   const k = KINDS[cls];
   if (!k) return { name: cls === MANUAL ? '你點的主體' : '主體', kind: 'shape', ratio: null };
   return { name: k[0], kind: k[1], ratio: k[2] ?? null };
@@ -113,6 +126,7 @@ export function pickSubject(dets, prev = null) {
   let best = null;
   let bestScore = 0;
   for (const d of dets) {
+    if (d.cls === TABLE) continue; // 桌子是背景，想拍的是桌上的東西
     const cx = d.box.x + d.box.w / 2 - 0.5;
     const cy = d.box.y + d.box.h / 2 - 0.5;
     let s = Math.sqrt(d.box.w * d.box.h) * Math.exp(-(cx * cx + cy * cy) / 0.12) * d.score;
@@ -196,15 +210,29 @@ const LEVEL = {
     pose: '把手機移到與它中心同高，正對著拍。',
     why: '重點在正面，正對著拍線條才不會變形。',
   },
-  layered: {
-    min: -25, max: -5, name: '低角度側拍',
-    pose: '把手機降到接近桌面，略高於它往下拍。',
-    why: '重點在側面的層次，太高只看得到頂面。',
-  },
   round: {
     min: -53, max: -37, name: '往下約 45°',
     pose: '手機舉到主體斜上方往下拍，讓主體留在畫面中央。',
     why: '圓球形的東西從哪個角度看輪廓都一樣，斜 45° 能同時帶到主體和它所在的桌面或地面。',
+  },
+};
+
+/** 餐點的三種拍法，與「美食」場景一致 */
+const FOOD_SHOTS = {
+  flat: {
+    min: -90, max: -80, name: '正上方俯拍',
+    pose: '把手機移到餐點正上方，螢幕朝上放平。',
+    why: '扁平的餐點從正上方看，擺盤最完整。',
+  },
+  mid: {
+    min: -55, max: -35, name: '斜拍 45°',
+    pose: '像坐著用餐時的視線，從斜上方往下拍。',
+    why: '碗盤裝的餐點，斜 45° 能同時看到正面的份量和頂面的料。',
+  },
+  tall: {
+    min: -25, max: -5, name: '低角度側拍',
+    pose: '把手機降到接近桌面，略高於餐點往下拍。',
+    why: '有高度的餐點重點在側面的層次，太高只看得到頂面。',
   },
 };
 
@@ -214,6 +242,11 @@ const LEVEL = {
  */
 export function recommend(cls, shape) {
   const { kind } = classInfo(cls);
+  if (kind === 'food') {
+    const ratio = shape ? shape.h / Math.max(shape.d, 0.5) : null; // 量不到高矮時用最通用的斜 45°
+    const type = ratio == null || (ratio >= S.foodFlat && ratio < S.foodTall) ? 'mid' : ratio < S.foodFlat ? 'flat' : 'tall';
+    return { id: `food-${type}`, orbit: true, ...FOOD_SHOTS[type] };
+  }
   if (kind !== 'shape') return { id: `auto-${kind}`, orbit: true, ...LEVEL[kind] };
   if (!shape) return null;
 
@@ -274,15 +307,16 @@ export class SubjectTracker {
       return;
     }
 
+    const cls = classInfo(det.cls).kind === 'food' && det.cls !== TABLETOP ? FOOD : det.cls;
     // 換了一個東西：種類沒見過、位置也對不上，連續數次才算
-    if (this.box && !this.votes.has(det.cls) && iou(this.box, det.box) < 0.2) {
+    if (this.box && !this.votes.has(cls) && iou(this.box, det.box) < 0.2) {
       this.strangers += 1;
       if (this.strangers < S.subjectSwitch) return;
       this.reset();
     }
     this.strangers = 0;
 
-    this.votes.set(det.cls, (this.votes.get(det.cls) || 0) + det.score);
+    this.votes.set(cls, (this.votes.get(cls) || 0) + det.score);
     this.cls = [...this.votes].sort((a, b) => b[1] - a[1])[0][0];
     this.box = det.box;
     this.lost = false;
@@ -298,7 +332,7 @@ export class SubjectTracker {
 
   settle() {
     const info = classInfo(this.cls);
-    const shape = info.kind === 'shape' ? this.shape.solve(info.ratio) : null;
+    const shape = info.kind === 'shape' || info.kind === 'food' ? this.shape.solve(info.ratio) : null;
     const next = recommend(this.cls, shape);
     this.needLower = !next && this.shape.bins.size > 0;
     if (!next) return;

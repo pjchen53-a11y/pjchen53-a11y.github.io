@@ -9,7 +9,7 @@ import { FILTERS, cssFilter, applyFilter } from './filters.js';
 import { SKIN_FILTERS, SkinRenderer, sampleSkin } from './skin.js';
 import { POSES, POSE_GROUPS, poseSvg, matchPose } from './poses.js';
 import {
-  SubjectTracker, MANUAL, classInfo, pickSubject, detectionAt, frameAdvice, cutSides, boxFromMask,
+  SubjectTracker, MANUAL, TABLETOP, looksLikeTable, classInfo, pickSubject, detectionAt, frameAdvice, cutSides, boxFromMask,
 } from './subject.js';
 import {
   analysePose, analyseFace, analyseLight, faceSize, sharpness, shotScore, advise, Stabiliser, HEIGHT_HINT, FACE,
@@ -56,7 +56,7 @@ const make = (tag, cls, text) => {
 };
 
 const ui = {
-  stage: $('stage'), video: $('video'), frame: $('frame'), grid: $('grid'),
+  stage: $('stage'), view: $('view'), video: $('video'), frame: $('frame'), grid: $('grid'),
   level: $('level'), levelLine: $('levelLine'), bubble: $('bubble'), bubbleDot: $('bubbleDot'),
   gauge: $('gauge'), band: $('gaugeBand'), marker: $('gaugeMarker'), read: $('gaugeRead'),
   scenes: $('scenes'), presets: $('presets'), hint: $('hint'),
@@ -368,7 +368,6 @@ function toggleFilters() {
   const open = ui.filters.hidden;
   ui.filters.hidden = !open;
   ui.btnFilter.setAttribute('aria-expanded', String(open));
-  ui.stage.classList.toggle('filters-open', open);
 }
 
 // ── 第二行提示：姿勢 → 原因 → 場景技巧 輪播 ──
@@ -416,10 +415,17 @@ function updateBand() {
   ui.band.style.height = `${height}%`;
 }
 
+/** 主指示固定一行；較長的句子改用小一點的字 */
+function setMain(text) {
+  if (ui.main.textContent === text) return;
+  ui.main.textContent = text;
+  ui.main.classList.toggle('long', text.length > 15);
+}
+
 function showStaticCoach() {
   ui.coach.classList.remove('ok');
   ui.shutter.classList.remove('ready');
-  ui.main.textContent = state.preset.pending ? '對準要拍的東西' : `${state.scene.name}・${state.preset.name}`;
+  setMain(state.preset.pending ? '對準要拍的東西' : `${state.scene.name}・${state.preset.name}`);
 }
 
 // ── 感測器 ───────────────────────────────────
@@ -505,7 +511,7 @@ function tick(now) {
   if (now - state.lastText > 120) {
     state.lastText = now;
     ui.read.textContent = formatAngle(elev);
-    ui.main.textContent = state.preset.pending ? '對準要拍的東西，我來算角度' : message(c);
+    setMain(state.preset.pending ? '對準要拍的東西，我來算角度' : message(c));
     ui.coach.classList.toggle('ok', c.ok && !state.preset.pending);
     ui.shutter.classList.toggle('ready', c.ok && !state.preset.pending);
   }
@@ -889,6 +895,7 @@ const auto = {
   measuredAt: null,    // 點選主體最近一次量外框時的手機仰角
   analysing: false,
   tapped: false,       // 主體是使用者點選的
+  onTable: false,      // 點選時畫面看起來是餐桌
   glow: null,          // 點選分割得到的輪廓圖
   glowUntil: 0,
   thumbOf: '',         // 縮圖目前對應的主體
@@ -978,7 +985,7 @@ function followManual(now) {
     const before = auto.tracker.box;
     const k = box ? box.w / before.w : 0;
     if (box && k < RESEGMENT_SCALE && k > 1 / RESEGMENT_SCALE && !Object.values(cutSides(box)).some(Boolean)) {
-      auto.tracker.update({ cls: MANUAL, score: 1, box }, ctx);
+      auto.tracker.update({ cls: auto.tracker.cls, score: 1, box }, ctx);
       auto.manualUntil = now + TAP_BOX_MS;
       return;
     }
@@ -1045,7 +1052,8 @@ async function pickAt(clientX, clientY) {
   }
   if (auto.analysing) return;
 
-  const hit = auto.manual ? null : detectionAt(auto.dets, { x, y });
+  const hit = auto.manual ? null : detectionAt(auto.dets.filter((d) => d.cls !== 'dining table'), { x, y });
+  if (!auto.manual) auto.onTable = looksLikeTable(auto.dets);
   showRing(hit ? 'hit' : 'busy', clientX, clientY);
   restartSubject();
   auto.tapped = true;
@@ -1081,7 +1089,7 @@ async function pickAt(clientX, clientY) {
     auto.glowUntil = t + GLOW_MS;
     auto.measuredAt = ctx.elev;
     showRing('hit');
-    auto.tracker.update({ cls: MANUAL, score: 1, box }, ctx);
+    auto.tracker.update({ cls: auto.onTable ? TABLETOP : MANUAL, score: 1, box }, ctx);
     syncSubject();
     updateFrameAdvice(t);
   } else if (epoch === auto.epoch) {
@@ -1126,7 +1134,7 @@ function subjectLine() {
   const { box, lost, rec, cls, needLower } = auto.tracker;
   if (auto.analysing) return { text: '正在分析你點的東西…' };
   if (!det.engines.objects) return { text: '物體辨識載入中…' };
-  if (!box) return { text: '還沒認出主體：放到畫面中央，或直接點它' };
+  if (!box) return { text: looksLikeTable(auto.dets) ? '看起來是餐桌：點一下想拍的那道菜' : '還沒認出主體：放到畫面中央，或直接點它' };
 
   const { name } = classInfo(cls);
   if (det.advice.length) {
@@ -1284,12 +1292,31 @@ function stopStream() {
   state.stream = null;
 }
 
+/**
+ * 開啟相機。優先用 4:3：多數手機感光元件的原生比例，拍到的範圍最大，直拿時也能完整放進畫面。
+ * 依序嘗試：相機原生的 4:3 → 由瀏覽器裁出的 4:3 → 不限比例。
+ */
+async function openCamera() {
+  const base = { facingMode: { ideal: state.facing }, frameRate: { ideal: 30 } };
+  const wide = { width: { min: 1600, ideal: 3264 }, height: { ideal: 2448 }, aspectRatio: { min: 1.3, max: 1.36 } };
+  const tries = [
+    { ...base, ...wide, resizeMode: { exact: 'none' } },
+    { ...base, ...wide },
+    { ...base, width: { ideal: 3840 }, height: { ideal: 2160 } },
+  ];
+  for (let i = 0; ; i++) {
+    try {
+      return await navigator.mediaDevices.getUserMedia({ audio: false, video: tries[i] });
+    } catch (err) {
+      // 只有「條件不符」才換下一組；權限被拒等其他錯誤直接回報
+      if (i === tries.length - 1 || !/Overconstrained|ConstraintNotSatisfied|TypeError/.test(err.name)) throw err;
+    }
+  }
+}
+
 async function startCamera() {
   stopStream();
-  const stream = await navigator.mediaDevices.getUserMedia({
-    audio: false,
-    video: { facingMode: { ideal: state.facing }, width: { ideal: 3840 }, height: { ideal: 2160 } },
-  });
+  const stream = await openCamera();
   state.stream = stream;
   ui.video.srcObject = stream;
   ui.video.classList.toggle('mirror', state.facing === 'user');
@@ -1348,23 +1375,21 @@ function cameraError(err) {
   }
 }
 
-/** 讓格線與水平儀對齊實際顯示的影像範圍（拍到的就是格線框住的範圍） */
+/** 把整張影像完整放進影像區（#view），格線與水平儀對齊影像：看到的範圍就是拍到的範圍 */
 function layoutFrame() {
   const vw = ui.video.videoWidth;
   const vh = ui.video.videoHeight;
-  if (!vw || !vh) return;
-  const W = ui.stage.clientWidth;
-  const H = ui.stage.clientHeight;
-  const s = Math.min(W / vw, H / vh);
+  const area = ui.view.getBoundingClientRect();
+  if (!vw || !vh || !area.width || !area.height) return;
+  const stage = ui.stage.getBoundingClientRect();
+  const s = Math.min(area.width / vw, area.height / vh);
   const w = vw * s;
   const h = vh * s;
-  // 上方有空位時把影像往上靠，少被下方的卡片擋住
-  const edge = ui.stage.getBoundingClientRect().top;
-  const bar = ui.presets.getBoundingClientRect().bottom - edge + 8;
-  const room = ui.coach.getBoundingClientRect().top - edge - bar; // 上方選單與下方卡片之間的高度
-  const top = H > W ? Math.min((H - h) / 2, bar + Math.max(0, (room - h) / 2)) : (H - h) / 2;
   const rect = {
-    left: `${(W - w) / 2}px`, top: `${top}px`, width: `${w}px`, height: `${h}px`, right: 'auto', bottom: 'auto',
+    left: `${area.left - stage.left + (area.width - w) / 2}px`,
+    top: `${area.top - stage.top + (area.height - h) / 2}px`,
+    width: `${w}px`,
+    height: `${h}px`,
   };
   Object.assign(ui.frame.style, rect);
   Object.assign(ui.video.style, rect);
@@ -1408,9 +1433,16 @@ function exposureHint() {
   return '';
 }
 
+const HINT_MS = 4000; // 同一則提示最多顯示多久，之後收起來，不一直擋在影像上（毫秒）
+let hintSince = 0;
+
 function showHint(text) {
-  ui.hint.textContent = text;
-  ui.hint.hidden = !text;
+  const now = performance.now();
+  if (ui.hint.textContent !== text) {
+    ui.hint.textContent = text;
+    hintSince = now;
+  }
+  ui.hint.hidden = !text || (now - hintSince > HINT_MS && now > state.noticeUntil);
 }
 
 /** 顯示一則需要停留一段時間的通知，期間不被曝光提示蓋掉 */
@@ -1728,7 +1760,7 @@ function bind() {
   $('btnGrid').addEventListener('click', nextGrid);
   $('btnTimer').addEventListener('click', () => {
     state.timer = TIMERS[(TIMERS.indexOf(state.timer) + 1) % TIMERS.length];
-    ui.timerName.textContent = state.timer ? `定時 ${state.timer} 秒` : '定時 關';
+    ui.timerName.textContent = state.timer ? `${state.timer} 秒` : '定時';
     $('btnTimer').classList.toggle('on', state.timer > 0);
     toast(state.timer ? `定時 ${state.timer} 秒` : '定時關閉', state.timer ? `按快門後 ${state.timer} 秒才拍` : '按快門立刻拍');
   });
@@ -1757,7 +1789,8 @@ function bind() {
 
   ui.video.addEventListener('loadedmetadata', layoutFrame);
   ui.video.addEventListener('resize', layoutFrame);
-  window.addEventListener('resize', layoutFrame);
+  // 選單展開、轉向、網址列收合都會改變影像區大小
+  new ResizeObserver(layoutFrame).observe(ui.view);
 
   // 離開畫面時釋放相機（讓其他 App 可用），回來時重新開啟
   document.addEventListener('visibilitychange', () => {

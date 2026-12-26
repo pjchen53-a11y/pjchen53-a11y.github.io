@@ -19,33 +19,40 @@
 <main id="stage" aria-label="相機取景畫面">
   <video id="video" playsinline muted autoplay></video>
 
-  <div id="frame" aria-hidden="true">
-    <canvas id="skinView" hidden></canvas>
-    <svg id="grid" viewBox="0 0 100 100" preserveAspectRatio="none"></svg>
-    <canvas id="skeleton"></canvas>
+  <div id="frame">
+    <canvas id="skinView" aria-hidden="true" hidden></canvas>
+    <svg id="grid" aria-hidden="true" viewBox="0 0 100 100" preserveAspectRatio="none"></svg>
+    <canvas id="skeleton" aria-hidden="true"></canvas>
 
-    <div id="level" hidden>
+    <div id="level" aria-hidden="true" hidden>
       <span class="level-ref"></span>
       <span class="level-line" id="levelLine"></span>
       <span class="level-ref"></span>
     </div>
 
-    <div id="bubble" hidden>
+    <div id="bubble" aria-hidden="true" hidden>
       <span class="bubble-dot" id="bubbleDot"></span>
     </div>
-  </div>
 
-  <aside id="gauge" hidden aria-hidden="true">
-    <div class="gauge-track">
-      <span class="gauge-band" id="gaugeBand"></span>
-      <span class="gauge-tick" style="top:0%"><i>+90</i></span>
-      <span class="gauge-tick" style="top:25%"><i>+45</i></span>
-      <span class="gauge-tick zero" style="top:50%"><i>0</i></span>
-      <span class="gauge-tick" style="top:75%"><i>−45</i></span>
-      <span class="gauge-tick" style="top:100%"><i>−90</i></span>
-      <span class="gauge-marker" id="gaugeMarker"><b id="gaugeRead">0°</b></span>
-    </div>
-  </aside>
+    <aside id="gauge" hidden aria-hidden="true">
+      <div class="gauge-track">
+        <span class="gauge-band" id="gaugeBand"></span>
+        <span class="gauge-tick" style="top:0%"><i>+90</i></span>
+        <span class="gauge-tick" style="top:25%"><i>+45</i></span>
+        <span class="gauge-tick zero" style="top:50%"><i>0</i></span>
+        <span class="gauge-tick" style="top:75%"><i>−45</i></span>
+        <span class="gauge-tick" style="top:100%"><i>−90</i></span>
+        <span class="gauge-marker" id="gaugeMarker"><b id="gaugeRead">0°</b></span>
+      </div>
+    </aside>
+
+    <button type="button" id="posePip" hidden aria-label="目前的姿勢範例，點一下看大圖">
+      <span id="pipFigure"></span>
+      <span id="pipScore"></span>
+    </button>
+
+    <p id="hint" role="status" hidden></p>
+  </div>
 
   <header class="topbar">
     <div class="row" id="scenes" role="group" aria-label="拍攝場景"></div>
@@ -53,17 +60,8 @@
     <div class="row" id="filters" role="group" aria-label="顏色濾鏡" hidden></div>
   </header>
 
-  <button type="button" id="posePip" hidden aria-label="目前的姿勢範例，點一下看大圖">
-    <span id="pipFigure"></span>
-    <span id="pipScore"></span>
-  </button>
-
-  <button type="button" id="btnFilter" aria-expanded="false" aria-controls="filters">
-    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.5" r="5"/><circle cx="8" cy="15" r="5"/><circle cx="16" cy="15" r="5"/></svg>
-    <span id="filterName">濾鏡</span>
-  </button>
-
-  <p id="hint" role="status" hidden></p>
+  <!-- 影像區：影像只放在這裡，選單、提示與按鈕都在它外面 -->
+  <div id="view" aria-hidden="true"></div>
 
   <section class="dock">
     <div id="coach">
@@ -75,7 +73,6 @@
       <button type="button" id="coachSub" aria-label="下一則提示">
         <span class="tag" id="subTag">姿勢</span><span id="subText"></span>
       </button>
-      <button type="button" id="openTips" class="link">技巧庫</button>
     </div>
 
     <nav class="controls" aria-label="相機控制">
@@ -85,7 +82,11 @@
       </button>
       <button type="button" class="ctl" id="btnTimer">
         <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2M9 2h6"/></svg>
-        <span id="timerName">定時 關</span>
+        <span id="timerName">定時</span>
+      </button>
+      <button type="button" class="ctl" id="btnFilter" aria-expanded="false" aria-controls="filters">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.5" r="5"/><circle cx="8" cy="15" r="5"/><circle cx="16" cy="15" r="5"/></svg>
+        <span id="filterName">濾鏡</span>
       </button>
       <button type="button" id="shutter" aria-label="拍照"><span></span></button>
       <button type="button" class="ctl" id="btnVoice" aria-pressed="false">
@@ -94,7 +95,11 @@
       </button>
       <button type="button" class="ctl" id="btnFlip">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4zM9.5 12a3 3 0 0 1 5-1.2M14.5 15a3 3 0 0 1-5 1.2M14.8 9v2h-2M9.2 18v-2h2"/></svg>
-        <span>切換鏡頭</span>
+        <span>鏡頭</span>
+      </button>
+      <button type="button" class="ctl" id="openTips">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6.5C10 5 7 4.5 3.5 5v13c3.5-.5 6.5 0 8.5 1.5 2-1.5 5-2 8.5-1.5V5C17 4.5 14 5 12 6.5zM12 6.5v13"/></svg>
+        <span>技巧庫</span>
       </button>
     </nav>
   </section>
