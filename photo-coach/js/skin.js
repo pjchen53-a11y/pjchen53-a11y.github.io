@@ -7,6 +7,8 @@
 // 預覽與存檔都用同一個 WebGL 著色器。toneSkin() 是相同公式的 JavaScript 版本，供測試比對。
 // 所有參數都是介面設計上的選擇。
 
+import { RESHAPE_GLSL, frontness } from './reshape.js';
+
 /** 每種膚色濾鏡的參數（以 0–1 為滿刻度）
  *  even：把不均勻的膚色往平均膚色拉近的比例；lift：中間調提亮的幅度（負值變深）
  *  cb、cr：色度偏移（cr 正 = 偏紅，cb 負 = 偏黃）；smooth：柔化細紋的比例 */
@@ -17,6 +19,9 @@ export const SKIN_FILTERS = [
   { id: 'skin-soft', name: '柔膚', note: '柔化細紋，保留五官', skin: { even: 0.4, lift: 0.05, cb: 0, cr: 0, smooth: 0.6 } },
   { id: 'skin-tan', name: '小麥色', note: '健康的小麥膚色', skin: { even: 0.3, lift: -0.07, cb: -0.016, cr: 0.01, smooth: 0.1 } },
 ];
+
+/** 不調膚色，只做臉型調整時用 */
+export const NO_TONE = { even: 0, lift: 0, cb: 0, cr: 0, smooth: 0 };
 
 /** 預設膚色中心：Cb 77–127、Cr 133–173 的中點（Chai & Ngan, 1999），換成以 0 為中性的 0–1 刻度 */
 export const DEFAULT_SKIN = { cb: 102 / 255 - 0.5, cr: 153 / 255 - 0.5 };
@@ -93,6 +98,7 @@ uniform vec4 tone;     // even, lift, cb, cr
 uniform float soft;
 uniform vec2 radius;   // 柔化半徑（畫面比例）
 uniform vec4 box;      // 人物範圍 x0, y0, x1, y1（左上為原點）
+${RESHAPE_GLSL}
 
 vec3 ycc(vec3 c) {
   return vec3(dot(c, vec3(0.299, 0.587, 0.114)), dot(c, vec3(-0.168736, -0.331264, 0.5)), dot(c, vec3(0.5, -0.418688, -0.081312)));
@@ -101,8 +107,9 @@ float skin(vec3 k) {
   return (1.0 - smoothstep(reach * ${CORE.toFixed(4)}, reach, distance(k.yz, centre))) * smoothstep(0.04, 0.12, k.x);
 }
 void main() {
-  vec3 k = ycc(texture2D(tex, uv).rgb);
-  vec2 q = vec2(uv.x, 1.0 - uv.y);
+  vec2 q = reshape(vec2(uv.x, 1.0 - uv.y));    // 先決定從原畫面哪裡取色，之後的膚色判斷都在原畫面座標
+  vec2 at = vec2(q.x, 1.0 - q.y);
+  vec3 k = ycc(texture2D(tex, at).rgb);
   vec2 lo = smoothstep(box.xy - ${BOX_FADE.toFixed(4)}, box.xy, q);
   vec2 hi = 1.0 - smoothstep(box.zw, box.zw + ${BOX_FADE.toFixed(4)}, q);
   float inside = lo.x * lo.y * hi.x * hi.y;
@@ -114,7 +121,7 @@ void main() {
       float f = float(i);
       float a = f * 2.399963;                    // 黃金角螺旋取樣
       vec2 d = vec2(cos(a), sin(a)) * sqrt((f + 0.5) / 24.0) * radius;
-      vec3 n = ycc(texture2D(tex, uv + d).rgb);
+      vec3 n = ycc(texture2D(tex, at + d).rgb);
       float e = (n.x - k.x) / ${SIGMA.toFixed(4)};
       float w = exp(-0.5 * e * e) * skin(n);
       sum += n * w; total += w;
@@ -159,15 +166,16 @@ export class SkinRenderer {
     for (const [k, v] of [[gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE],
       [gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
-    this.u = Object.fromEntries(['centre', 'reach', 'tone', 'soft', 'radius', 'box'].map((n) => [n, gl.getUniformLocation(prog, n)]));
+    this.u = Object.fromEntries(['centre', 'reach', 'tone', 'soft', 'radius', 'box', 'aspect', 'faceA', 'faceB', 'warp'].map((n) => [n, gl.getUniformLocation(prog, n)]));
     this.maxSide = gl.getParameter(gl.MAX_TEXTURE_SIZE);
   }
 
   /**
    * 把 source（video 或 canvas）套用後畫到自己的畫布，大小為 width × height。
-   * look：{ centre 膚色中心（還沒量到時為 null）, faceWidth 臉寬（畫面寬度的比例）, box 人物範圍 [x0, y0, x1, y1] }
+   * look：{ centre 膚色中心（還沒量到時為 null）, faceWidth 臉寬（畫面寬度的比例）, box 人物範圍 [x0, y0, x1, y1],
+   *   face 臉的位置（faceFrame() 的結果，沒有臉時為 null）, warp { size, slim } 臉型強度（amounts() 的結果）}
    */
-  render(source, width, height, p, { centre = null, faceWidth = 0.2, box = null } = {}) {
+  render(source, width, height, p, { centre = null, faceWidth = 0.2, box = null, face = null, warp = null } = {}) {
     const { gl, u, canvas } = this;
     const c = centre || DEFAULT_SKIN;
     const k = centre ? 1 : UNMEASURED;
@@ -184,6 +192,11 @@ export class SkinRenderer {
     const r = faceWidth * SOFT_RADIUS;
     gl.uniform2f(u.radius, r, (r * width) / height);
     gl.uniform4f(u.box, ...(box || [-1, -1, 2, 2]));
+    const f = warp && face;
+    gl.uniform1f(u.aspect, width / height);
+    gl.uniform4f(u.faceA, ...(f ? [face.x, face.y, face.ux, face.uy] : [0, 0, 1, 0]));
+    gl.uniform3f(u.faceB, ...(f ? [face.wl, face.wr, face.h] : [1, 1, 1]));
+    gl.uniform2f(u.warp, f ? warp.size : 0, f ? warp.slim * frontness(face) : 0);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
 }

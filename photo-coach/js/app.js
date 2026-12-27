@@ -6,7 +6,8 @@ import {
 } from './angle.js';
 import { loadPortrait, loadObjects, loadSegmenter } from './detect.js';
 import { FILTERS, cssFilter, applyFilter } from './filters.js';
-import { SKIN_FILTERS, SkinRenderer, sampleSkin } from './skin.js';
+import { SKIN_FILTERS, NO_TONE, SkinRenderer, sampleSkin } from './skin.js';
+import { faceFrame, smoothFrame, amounts } from './reshape.js';
 import { POSES, POSE_GROUPS, poseSvg, matchPose } from './poses.js';
 import {
   SubjectTracker, MANUAL, TABLETOP, looksLikeTable, classInfo, pickSubject, detectionAt, frameAdvice, cutSides, boxFromMask,
@@ -29,6 +30,8 @@ const DETECT_DUTY = 3;         // 偵測間隔至少是單次耗時的幾倍，�
 const NO_PERSON_AFTER = 1500;  // 連續這麼久沒偵測到人才顯示「沒有偵測到人」（毫秒）
 const SKIN_GAP = 700;          // 只為了取膚色而偵測臉部時的間隔（毫秒）
 const SKIN_SIDES = [1280, 960, 640]; // 膚色濾鏡預覽的長邊上限（像素），手機跟不上時往下降
+const FACE_HOLD = 400;         // 臉暫時沒偵測到時，臉型調整保持多久才淡出（毫秒）
+const FACE_FADE = 250;         // 臉型調整淡入、淡出的時間（毫秒）
 const SKIN_SLOW = 45;          // 平均每格超過這麼多毫秒就視為跟不上
 const LIGHT_SIDE = 320;        // 分析臉部光線時，畫面縮小到長邊這麼多像素
 const BURST = 5;               // 人像連拍張數，自動挑最好的一張
@@ -68,6 +71,7 @@ const ui = {
   review: $('review'), reviewImg: $('reviewImg'), reviewMeta: $('reviewMeta'),
   btnShare: $('btnShare'), btnSave: $('btnSave'),
   toast: $('toast'), toastTitle: $('toastTitle'), toastText: $('toastText'), ring: $('tapRing'), thumb: $('subjectThumb'),
+  topbar: document.querySelector('.topbar'), faceTools: $('faceTools'), compare: $('compare'),
   filters: $('filters'), btnFilter: $('btnFilter'), filterName: $('filterName'),
   skinView: $('skinView'), pip: $('posePip'), pipFigure: $('pipFigure'), pipScore: $('pipScore'),
   poses: $('posePanel'), poseList: $('poseList'), poseCats: $('poseCats'), poseGrid: $('poseGrid'), poseDetail: $('poseDetail'),
@@ -108,6 +112,7 @@ const state = {
   started: false,
   filter: FILTERS[0],
   pose: null,          // 選用中的姿勢範例
+  compare: false,      // 正按住「看原圖」
 };
 
 // ── 操作回饋 ─────────────────────────────────
@@ -154,6 +159,7 @@ function pickScene(scene) {
   auto.stay = Boolean(scene.auto) && state.viaAuto;
   state.viaAuto = false;
   writePref('scene', scene.id);
+  if (!ui.filters.hidden) toggleFilters(); // 收起美肌面板，露出新場景的拍法
   selectScene(scene);
   toast(scene.name, scene.auto ? '對準或點一下想拍的東西' : `拍法：${scene.presets.map((p) => p.name).join('、')}`);
 }
@@ -192,6 +198,7 @@ function selectScene(scene) {
   if (!scene.person && state.zoom !== 1) setZoom(1);
   if (!scene.person) state.pose = null;
   renderPip();
+  syncBeauty();
   renderScenes();
   selectPreset(scene.presets[0]);
   drawGrid();
@@ -261,13 +268,102 @@ function renderFilters() {
 function setFilter(filter) {
   state.filter = filter;
   ui.video.style.filter = cssFilter(filter.ops);
-  if (!filter.skin) ui.skinView.hidden = true;
-  const active = filterOn(filter);
-  ui.filterName.textContent = active ? filter.name : '濾鏡';
-  ui.btnFilter.classList.toggle('on', active);
   writePref('filter', filter.id);
   renderFilters();
+  syncBeauty();
+}
+
+// ── 臉型調整 ─────────────────────────────────
+/** 滑桿值 0–100，會記住 */
+const beauty = { size: savedLevel('size'), slim: savedLevel('slim') };
+/** 即時追蹤的臉：frame 平滑後的位置、strength 目前強度（淡入淡出用） */
+const track = { found: null, at: -Infinity, seen: -Infinity, next: 0, cost: 0, frame: null, strength: 0, drawnAt: 0 };
+
+function savedLevel(key) {
+  const v = Number(readPref(`face-${key}`));
+  return v >= 0 && v <= 100 ? v : 0;
+}
+
+/** 以人臉為主的場景才提供臉型調整，其他場景不必一直找臉 */
+const faceScene = () => Boolean(state.scene.person) || state.facing === 'user' || state.scene.id === 'group';
+const reshaping = () => faceScene() && (beauty.size > 0 || beauty.slim > 0);
+/** 需要用 WebGL 重畫畫面（膚色或臉型） */
+const usesGl = () => Boolean(state.filter.skin) || reshaping();
+
+/** 場景、鏡頭、濾鏡或滑桿改變後，讓按鈕、滑桿與預覽跟上 */
+function syncBeauty() {
+  const face = faceScene();
+  const open = !ui.filters.hidden;
+  ui.faceTools.hidden = !open || !face;
+  ui.topbar.classList.toggle('beauty', open && face);
+  for (const [key, id] of [['size', 'faceSize'], ['slim', 'faceSlim']]) {
+    $(id).value = String(beauty[key]);
+    $(`${id}Out`).textContent = String(beauty[key]);
+  }
+  ui.filterName.textContent = filterOn(state.filter) ? state.filter.name : face ? '美肌' : '濾鏡';
+  ui.btnFilter.classList.toggle('on', filterOn(state.filter) || reshaping());
+  ui.skinView.style.filter = cssFilter(state.filter.ops); // 重畫的畫面蓋在影像上，顏色濾鏡也要套到它
+  if (!usesGl()) ui.skinView.hidden = true;
+  skinGl.drawn = -1; // 立即重畫，不等下一格影像
   syncDetection();
+}
+
+function setBeauty(key, value) {
+  beauty[key] = value;
+  writePref(`face-${key}`, String(value));
+  syncBeauty();
+}
+
+/** 在目前這一格影像上找臉，讓變形和畫面同步；找臉較慢的手機會自動隔幾格才找一次 */
+function trackFace(v, now) {
+  const engine = det.engines.portrait;
+  if (engine && now >= track.next) {
+    const t0 = performance.now();
+    track.found = engine.face(v);
+    const t1 = performance.now();
+    track.cost += (t1 - t0 - track.cost) * 0.2;
+    track.at = t1;
+    if (track.found) {
+      const fresh = faceFrame(track.found.points, v.videoWidth / v.videoHeight);
+      if (fresh) {
+        track.frame = smoothFrame(now - track.seen < FACE_HOLD ? track.frame : null, fresh);
+        track.seen = now;
+      }
+    }
+    // 沒看到臉時放慢，避免白費電力
+    track.next = t1 + (now - track.seen > 2000 ? 500 : track.cost);
+  }
+  const target = track.frame && now - track.seen < FACE_HOLD ? 1 : 0;
+  const move = Math.min(100, now - track.drawnAt) / FACE_FADE;
+  track.drawnAt = now;
+  track.strength = target ? Math.min(1, track.strength + move) : Math.max(0, track.strength - move);
+}
+
+/** 目前的臉型強度，乘上淡入淡出 */
+function warpNow() {
+  const a = amounts(beauty);
+  return { size: a.size * track.strength, slim: a.slim * track.strength };
+}
+
+/** 取得目前影像的臉：即時追蹤中就直接用它的結果，不重複運算 */
+function faceOf(v) {
+  if (reshaping() && performance.now() - track.at < 250) return track.found;
+  return det.engines.portrait.face(v);
+}
+
+function bindBeauty() {
+  for (const [key, id] of [['size', 'faceSize'], ['slim', 'faceSlim']]) {
+    $(id).addEventListener('input', (e) => setBeauty(key, Number(e.target.value)));
+  }
+  const compare = (on) => {
+    if (state.compare === on) return;
+    state.compare = on;
+    ui.video.style.filter = on ? 'none' : cssFilter(state.filter.ops);
+    ui.skinView.style.visibility = on ? 'hidden' : '';
+  };
+  ui.compare.addEventListener('pointerdown', () => compare(true));
+  for (const t of ['pointerup', 'pointercancel', 'pointerleave', 'blur']) ui.compare.addEventListener(t, () => compare(false));
+  ui.compare.addEventListener('contextmenu', (e) => e.preventDefault());
 }
 
 /** 目前畫面中這個人的膚色與範圍，由臉部與人體偵測更新 */
@@ -320,14 +416,16 @@ function skinFailed(err) {
   console.warn('膚色濾鏡失敗', err);
   skinGl.view = null;
   skinGl.photo = null;
+  beauty.size = 0;
+  beauty.slim = 0;
   setFilter(FILTERS[0]);
-  notify('這支手機無法使用膚色濾鏡，已改回原色。', 5000);
+  notify('這支手機無法使用膚色濾鏡與臉型調整，已改回原樣。', 5000);
 }
 
-/** 每一幀把套用膚色濾鏡的畫面疊在相機畫面上 */
+/** 每一幀把套用膚色與臉型調整的畫面疊在相機畫面上 */
 function drawSkin(now) {
   const v = ui.video;
-  if (!state.filter.skin || v.readyState < 2 || !v.videoWidth || state.shooting) return;
+  if (!usesGl() || v.readyState < 2 || !v.videoWidth || state.shooting) return;
   paceSkin(now);
   try {
     if (!skinGl.view || skinGl.view.lost) {
@@ -340,8 +438,12 @@ function drawSkin(now) {
     }
     if (v.currentTime === skinGl.drawn && !ui.skinView.hidden) return; // 沒有新畫面
     skinGl.drawn = v.currentTime;
+    const warp = reshaping();
+    if (warp) trackFace(v, now);
     const k = Math.min(1, SKIN_SIDES[skinGl.level] / Math.max(v.videoWidth, v.videoHeight));
-    skinGl.view.render(v, Math.round(v.videoWidth * k), Math.round(v.videoHeight * k), state.filter.skin, look);
+    skinGl.view.render(v, Math.round(v.videoWidth * k), Math.round(v.videoHeight * k), state.filter.skin || NO_TONE, {
+      ...look, face: warp ? track.frame : null, warp: warp ? warpNow() : null,
+    });
     ui.skinView.classList.toggle('mirror', state.facing === 'user');
     ui.skinView.hidden = false;
   } catch (err) {
@@ -349,14 +451,18 @@ function drawSkin(now) {
   }
 }
 
-/** 對拍下的照片套用膚色濾鏡；points 為這張照片的臉部網格（沒有就用預覽時量到的膚色） */
+/** 對拍下的照片套用膚色與臉型調整；points 為這張照片的臉部網格，沒有就在照片上重新找臉 */
 function applySkin(canvas, points) {
   try {
+    if (!points && det.engines.portrait) points = (det.engines.portrait.face(canvas) || {}).points || null;
     if (!skinGl.photo || skinGl.photo.lost) skinGl.photo = new SkinRenderer(document.createElement('canvas'));
     const gl = skinGl.photo;
     if (Math.max(canvas.width, canvas.height) > gl.maxSide) throw new Error('照片超過 WebGL 可處理的大小');
     const own = points ? measureSkin(points, lightFrame(canvas)) : null;
-    gl.render(canvas, canvas.width, canvas.height, state.filter.skin, own && own.centre ? { ...look, ...own } : look);
+    const face = reshaping() ? (points && faceFrame(points, canvas.width / canvas.height)) || track.frame : null;
+    gl.render(canvas, canvas.width, canvas.height, state.filter.skin || NO_TONE, {
+      ...look, ...(own && own.centre ? own : {}), face, warp: face ? amounts(beauty) : null,
+    });
     canvas.getContext('2d').drawImage(gl.canvas, 0, 0);
     gl.canvas.width = 1; // 用完即釋放大畫布
   } catch (err) {
@@ -368,6 +474,7 @@ function toggleFilters() {
   const open = ui.filters.hidden;
   ui.filters.hidden = !open;
   ui.btnFilter.setAttribute('aria-expanded', String(open));
+  syncBeauty();
 }
 
 // ── 第二行提示：姿勢 → 原因 → 場景技巧 輪播 ──
@@ -586,7 +693,7 @@ function writePref(key, value) {
 function detectMode() {
   if (state.scene.auto) return 'objects';
   if (state.scene.person && det.on) return 'portrait';
-  return state.filter.skin ? 'skin' : null; // 只為膚色濾鏡取膚色，不給建議
+  return usesGl() ? 'skin' : null; // 只為膚色與臉型調整找臉，不給建議
 }
 
 /** 各種偵測用到的模型 */
@@ -688,7 +795,7 @@ async function runDetection() {
 function detectSkin() {
   const v = ui.video;
   if (v.readyState < 2 || !v.videoWidth) return;
-  const found = det.engines.portrait.face(v);
+  const found = faceOf(v);
   look.box = null;
   if (found) updateLook(found.points, lightFrame(v));
 }
@@ -700,7 +807,7 @@ function detectOnce(now) {
 
   // 人體與臉部輪流偵測，每一輪只跑一個模型
   if (det.cycle % 2 === 0 && det.pose) {
-    const found = det.engines.portrait.face(v);
+    const found = faceOf(v);
     const face = analyseFace(found && found.scores);
     det.closedRuns = face.eyesClosed ? det.closedRuns + 1 : 0;
     // 連續兩次都閉眼才算，單純眨眼不提醒
@@ -1324,7 +1431,8 @@ async function startCamera() {
   await initZoom();
   await ui.video.play().catch(() => {});
   layoutFrame();
-  syncDetection();
+  track.frame = null; // 換鏡頭後重新找臉
+  syncBeauty();
 }
 
 /** 相機支援變焦時才提供「2 倍」；重新開啟相機後沿用目前倍率 */
@@ -1539,7 +1647,7 @@ async function shoot() {
     const engine = state.scene.person && det.on ? det.engines.portrait : null;
     const { canvas, note = '', points = null } = engine ? await captureBest(engine) : { canvas: grabFrame() };
 
-    if (state.filter.skin) applySkin(canvas, points);
+    if (usesGl()) applySkin(canvas, points);
 
     if (state.filter.ops.length) {
       const ctx = canvas.getContext('2d');
@@ -1570,7 +1678,11 @@ function openReview(blob, w, h, note = '') {
   const angle = state.elev == null ? '' : `・${describeAngle(state.elev)}`;
   // iPhone 的「下載」會存到「檔案」而不是相簿，提醒可以長按照片直接存
   const iosTip = isIOS && !native ? '・長按照片可「儲存到照片」' : '';
-  const tone = filterOn(state.filter) ? `・${state.filter.name}濾鏡` : '';
+  const tone = [
+    filterOn(state.filter) && `${state.filter.name}濾鏡`,
+    reshaping() && beauty.size > 0 && `小臉 ${beauty.size}`,
+    reshaping() && beauty.slim > 0 && `瘦臉 ${beauty.slim}`,
+  ].filter(Boolean).map((t) => `・${t}`).join('');
   const subject = state.scene.auto && auto.tracker.cls ? `（${classInfo(auto.tracker.cls).name}）` : '';
   ui.reviewMeta.textContent = `${state.scene.name}${subject}／${state.preset.name}${angle}${tone}${note && `・${note}`}・${w} × ${h}${iosTip}`;
   ui.btnShare.hidden = !(navigator.canShare && navigator.canShare({ files: [file] }));
@@ -1748,6 +1860,7 @@ async function start() {
 
 function bind() {
   bindPoses();
+  bindBeauty();
   document.addEventListener('touchstart', () => {}, { passive: true }); // iOS 要有這個監聽，按下的樣式才會生效
   $('start').addEventListener('click', start);
   $('browseTips').addEventListener('click', openTips);

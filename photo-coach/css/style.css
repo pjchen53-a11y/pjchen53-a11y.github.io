@@ -35,7 +35,7 @@ body {
 }
 button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; touch-action: manipulation; }
 /* 按下去的當下就要看得出按到哪一個 */
-:is(.chip, .ctl, .close, .primary, .secondary, .pose-card, #posePip, #coachModel, #coachSub):active {
+:is(.chip, .ctl, .close, .primary, .secondary, .pose-card, #posePip, #compare, #coachModel, #coachSub):active {
   box-shadow: 0 0 0 3px var(--guide); border-radius: 12px; background-color: rgba(255, 197, 61, .28);
 }
 button:focus-visible, input:focus-visible { outline: 2px solid var(--guide); outline-offset: 2px; }
@@ -189,6 +189,20 @@ h1, h2, p, ol { margin: 0; }
 .pose-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .pose-actions .primary { flex: 1 1 100%; }
 .pose-actions .secondary { flex: 1 1 120px; min-height: 46px; font-size: 16px; }
+
+/* 臉型滑桿：展開時取代拍法那一排，影像才不會縮太小 */
+#faceTools {
+  display: grid; grid-template-columns: auto minmax(0, 1fr) 2.2em auto; align-items: center; gap: 2px 10px;
+  padding-left: var(--gutter-l); padding-right: var(--gutter-r); font-size: 16px;
+}
+#faceTools input { width: 100%; height: 34px; margin: 0; accent-color: var(--guide); }
+#faceTools output { text-align: right; font-variant-numeric: tabular-nums; color: var(--guide); font-weight: 700; }
+#compare {
+  grid-area: 1 / 4 / 3 / 5; align-self: stretch; padding: 0 10px; border-radius: 10px; border: 1px solid var(--line);
+  background: var(--solid); font-size: 14px; line-height: 1.35;
+  -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; touch-action: none;
+}
+.topbar.beauty #presets { display: none; }
 
 /* ── 操作回饋 ─────────────────────────────── */
 #tapRing {

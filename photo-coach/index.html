@@ -57,7 +57,16 @@
   <header class="topbar">
     <div class="row" id="scenes" role="group" aria-label="拍攝場景"></div>
     <div class="row" id="presets" role="group" aria-label="拍攝角度"></div>
-    <div class="row" id="filters" role="group" aria-label="顏色濾鏡" hidden></div>
+    <div class="row" id="filters" role="group" aria-label="膚色與顏色濾鏡" hidden></div>
+    <div id="faceTools" role="group" aria-label="臉型調整" hidden>
+      <label for="faceSize">小臉</label>
+      <input type="range" id="faceSize" min="0" max="100" step="5" value="0">
+      <output id="faceSizeOut" for="faceSize">0</output>
+      <label for="faceSlim">瘦臉</label>
+      <input type="range" id="faceSlim" min="0" max="100" step="5" value="0">
+      <output id="faceSlimOut" for="faceSlim">0</output>
+      <button type="button" id="compare">按住<br>看原圖</button>
+    </div>
   </header>
 
   <!-- 影像區：影像只放在這裡，選單、提示與按鈕都在它外面 -->
